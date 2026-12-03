@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "agenda:worker": "tsx src/lib/cron/agenda.ts"
+    "agenda:worker": "tsx src/lib/cron/agenda.ts",
+    "clear": "tsx scripts/clear-db.ts"
   },
   "dependencies": {
     "@agendajs/mongo-backend": "^4.0.3",
