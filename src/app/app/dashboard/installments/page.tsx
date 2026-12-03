@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { DollarSign, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,11 +9,37 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useGetCurrentUserQuery } from "@/store/slices/authSlice/api.auth";
 import { useGetSettingsQuery } from "@/store/slices/settingSlice/api.setting";
+import { useGetMembersQuery } from "@/store/slices/memberSlice/api.member";
 import { useGetInstallmentsQuery, type Installment } from "@/store/slices/paymentSlice/api.slice";
 import { getCurrentDhakaDate, monthArray } from "@/lib/date/dhaka";
 import { getInstallmentStatus, mapInstallmentToRecord, type InstallmentRecord } from "../payments/installment-logic";
 
 type StatusFilter = "ALL" | "PAID" | "DUE" | "OVERDUE" | "UPCOMING";
+
+interface MemberItem {
+  _id: string;
+  stage?: string;
+  share_quantity?: number;
+  full_name?: string;
+}
+
+function getMemberIdFromDoc(doc: Installment): string {
+  if (typeof doc.member === "object" && doc.member !== null && "_id" in doc.member) {
+    return String(doc.member._id);
+  }
+  if (typeof doc.member === "string") {
+    return doc.member;
+  }
+  return "";
+}
+
+function getMemberNameFromDoc(doc: Installment): string | undefined {
+  if (typeof doc.member === "object" && doc.member !== null && "full_name" in doc.member) {
+    const name = doc.member.full_name;
+    if (typeof name === "string") return name;
+  }
+  return undefined;
+}
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
   const [yearStr, monthStr] = monthKey.split("-");
@@ -68,6 +95,7 @@ export default function InstallmentsPage() {
 
   const { year: selectedYear, month: selectedMonth } = useMemo(() => parseMonthKey(monthKey), [monthKey]);
   const defaultDueDay = settings?.data?.default_due_day ?? 10;
+  const shareValue = Number(settings?.data?.share_value) || 0;
 
   const currencySymbol = settings?.data?.currency_symbol ?? "৳";
   const currency = (amount: number) => `${currencySymbol}${Number(amount ?? 0).toLocaleString()}`;
@@ -106,36 +134,140 @@ export default function InstallmentsPage() {
     },
   );
 
-  const rows = useMemo(() => {
-    const docs: Installment[] = installmentData?.data ?? [];
+  const { data: membersData, isLoading: membersLoading } = useGetMembersQuery(
+    { stage: "approved" },
+    {
+      skip: !isAdmin,
+    },
+  );
 
-    return docs
-      .map((doc) => {
-        const record: InstallmentRecord = mapInstallmentToRecord(doc as unknown as Record<string, unknown>, defaultDueDay);
+  const { summary, allRows } = useMemo(() => {
+    const rawDocs: Installment[] = installmentData?.data ?? [];
+    const membersList: MemberItem[] = (membersData?.data as MemberItem[]) ?? [];
 
+    const approvedList = membersList.filter(
+      (m) => m.stage === "approved" && (Number(m.share_quantity) || 0) > 0,
+    );
+
+    // Map existing installment docs by member ID, preferring paid doc if multiple exist
+    const installmentByMemberId = new Map<string, Installment>();
+    for (const doc of rawDocs) {
+      const mId = getMemberIdFromDoc(doc);
+      if (!mId) continue;
+      const isPaid =
+        Boolean(doc.transaction_id) ||
+        doc.payment_status === "paid" ||
+        String(doc.status ?? "").toLowerCase() === "paid";
+      if (!installmentByMemberId.has(mId) || isPaid) {
+        installmentByMemberId.set(mId, doc);
+      }
+    }
+
+    let totalExpected = 0;
+    let totalPaid = 0;
+    let totalDue = 0;
+    let paidCount = 0;
+    let dueCount = 0;
+
+    const usedDocIds = new Set<string>();
+    const unifiedRows: Array<{ record: InstallmentRecord; memberName?: string }> = [];
+
+    const period = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`;
+    const dueDate = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(defaultDueDay).padStart(2, "0")}`;
+
+    for (const member of approvedList) {
+      const memberId = String(member._id);
+      const expectedAmount = (Number(member.share_quantity) || 0) * shareValue;
+      totalExpected += expectedAmount;
+
+      const doc = installmentByMemberId.get(memberId);
+      const isPaid = doc
+        ? Boolean(doc.transaction_id) ||
+          doc.payment_status === "paid" ||
+          String(doc.status ?? "").toLowerCase() === "paid"
+        : false;
+
+      if (doc) {
+        usedDocIds.add(String(doc._id));
+        const record = mapInstallmentToRecord(doc as unknown as Record<string, unknown>, defaultDueDay);
+        const memberName = member.full_name || getMemberNameFromDoc(doc);
+        unifiedRows.push({ record, memberName });
+
+        if (isPaid) {
+          const paidAmount = Number(doc.amount) || expectedAmount;
+          totalPaid += paidAmount;
+          const dueAmount = Math.max(0, expectedAmount - paidAmount);
+          totalDue += dueAmount;
+          paidCount++;
+          if (dueAmount > 0) {
+            dueCount++;
+          }
+        } else {
+          totalDue += expectedAmount;
+          dueCount++;
+        }
+      } else {
+        // Virtual unpaid installment record
+        const record: InstallmentRecord = {
+          id: `virtual-${member._id}-${selectedYear}-${selectedMonth}`,
+          memberId,
+          period,
+          dueDate,
+          amount: expectedAmount,
+          status: "UNPAID",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        unifiedRows.push({ record, memberName: member.full_name });
+        totalDue += expectedAmount;
+        dueCount++;
+      }
+    }
+
+    // Preserve any recorded installment from database that wasn't included above
+    // (e.g. non-approved members or additional payments)
+    for (const doc of rawDocs) {
+      if (!usedDocIds.has(String(doc._id))) {
+        const record = mapInstallmentToRecord(doc as unknown as Record<string, unknown>, defaultDueDay);
         const memberName = (() => {
-          if (typeof doc.member !== "object" || doc.member === null) return undefined;
-          if (!("full_name" in doc.member)) return undefined;
-          const maybeMember = doc.member as { full_name?: unknown };
-          return typeof maybeMember.full_name === "string" ? maybeMember.full_name : undefined;
+          const docName = getMemberNameFromDoc(doc);
+          if (docName) return docName;
+          const mId = getMemberIdFromDoc(doc);
+          const found = membersList.find((m) => String(m._id) === mId);
+          return found?.full_name;
         })();
+        unifiedRows.push({ record, memberName });
+      }
+    }
 
-        return { record, memberName };
-      })
-      .filter(({ record }) => {
-        if (statusFilter === "ALL") return true;
-        if (statusFilter === "PAID") return record.status === "PAID";
+    return {
+      summary: {
+        totalExpected,
+        totalPaid,
+        totalDue,
+        paidCount,
+        dueCount,
+        approvedCount: approvedList.length,
+      },
+      allRows: unifiedRows,
+    };
+  }, [defaultDueDay, installmentData?.data, membersData?.data, selectedMonth, selectedYear, shareValue]);
 
-        // Paid status is handled above; for other filters we use due-date derived status.
-        if (record.status === "PAID") return false;
+  const rows = useMemo(() => {
+    return allRows.filter(({ record }) => {
+      if (statusFilter === "ALL") return true;
+      if (statusFilter === "PAID") return record.status === "PAID";
 
-        const derived = getInstallmentStatus(record);
-        const normalized = derived === "DUE_SOON" ? "DUE" : derived;
-        return normalized === statusFilter;
-      });
-  }, [defaultDueDay, installmentData?.data, statusFilter]);
+      // Paid status is handled above; for other filters we use due-date derived status.
+      if (record.status === "PAID") return false;
 
-  const loading = userLoading || settingsLoading || installmentsLoading;
+      const derived = getInstallmentStatus(record);
+      const normalized = derived === "DUE_SOON" ? "DUE" : derived;
+      return normalized === statusFilter;
+    });
+  }, [allRows, statusFilter]);
+
+  const loading = userLoading || settingsLoading || installmentsLoading || membersLoading;
 
   if (!isAdmin) {
     if (loading) return <Skeleton className="h-40 w-full" />;
@@ -153,6 +285,11 @@ export default function InstallmentsPage() {
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl space-y-6 py-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+        </div>
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">Installments</CardTitle>
@@ -207,6 +344,51 @@ export default function InstallmentsPage() {
             </Select>
           </div>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Expected</CardTitle>
+            <DollarSign className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{currency(summary.totalExpected)}</div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {summary.approvedCount} approved {summary.approvedCount === 1 ? "member" : "members"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Paid</CardTitle>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              {currency(summary.totalPaid)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {summary.paidCount} {summary.paidCount === 1 ? "member" : "members"} paid
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Due</CardTitle>
+            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+              {currency(summary.totalDue)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {summary.dueCount} {summary.dueCount === 1 ? "member" : "members"} pending
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
