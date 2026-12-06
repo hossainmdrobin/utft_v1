@@ -163,22 +163,7 @@ export function calculatePerInstallmentFine(
     baseFine = normalizedPolicy.fineValue;
   }
 
-  let periods = 1;
-  if (normalizedPolicy.isCumulative && daysBeyondGrace > 0) {
-    switch (normalizedPolicy.cumulativeFrequency) {
-      case "daily":
-        periods = daysBeyondGrace;
-        break;
-      case "weekly":
-        periods = Math.ceil(daysBeyondGrace / 7);
-        break;
-      case "monthly":
-        periods = Math.ceil(daysBeyondGrace / 30);
-        break;
-      default:
-        periods = 1;
-    }
-  }
+   let periods = 1;
 
   let fine = baseFine * periods;
 

@@ -12,17 +12,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             return NextResponse.json({ message: "Unauthorized" }, { status: 400 });
         }
 
+        const body = await req.json().catch(() => ({}));
         await connectDB();
         const installment = await Installment.findById(id).lean();
         if (!installment) {
             return NextResponse.json({ message: "Installment not found" }, { status: 404 });
         }
 
+        const amount = body?.amount != null ? Number(body.amount) : Number(installment.amount);
+
         const result = await postInstallmentPayment({
             action: "update",
             installmentId: id,
             member: String(installment.member),
-            amount: Number(installment.amount),
+            amount,
             date: installment.date || new Date().toISOString(),
             description: installment.description || `Installment marked as paid`,
             user: currentUser,
