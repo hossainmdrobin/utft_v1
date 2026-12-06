@@ -337,6 +337,12 @@ export default function PaymentsPage() {
                         <p>Warning window: {INSTALLMENT_WARNING_DAYS} days</p>
                         <p>Due soon threshold: 1-5 days before due date</p>
                         <p>Payment behavior: only successfully confirmed transactions mark installments as paid.</p>
+                        <p>Your share quantity: {currentUserData?.data?.share_quantity ?? 1}</p>
+                        <p>Fine on Late payment: {currency(
+                          settings?.data?.fine_type === "fixed_per_share"
+                            ? (settings?.data?.fine_value ?? 0) * (currentUserData?.data?.share_quantity ?? 1)
+                            : (settings?.data?.fine_value ?? 0)
+                        )}</p>
                     </CardContent>
                 </Card>
             </div>
