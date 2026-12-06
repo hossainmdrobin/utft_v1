@@ -29,11 +29,13 @@ export type FinancialSummary = {
 export type FinePolicy = {
   enabled?: boolean;
   fine_enabled?: boolean;
-  fineType?: "fixed" | "percentage";
-  fine_type?: "fixed" | "percentage";
+  fineType?: "percentage" | "fixed_per_share" | "fixed_per_installment" | "fixed";
+  fine_type?: "percentage" | "fixed_per_share" | "fixed_per_installment" | "fixed";
   fineValue?: number;
   fine_value?: number;
   amount?: number;
+  shareQuantity?: number;
+  share_quantity?: number;
   gracePeriodDays?: number;
   grace_period_days?: number;
   isCumulative?: boolean;
@@ -77,16 +79,19 @@ export function getInstallmentStatus(installment: InstallmentRecord, currentDate
 
 function normalizePolicy(policy?: FinePolicy): {
   enabled: boolean;
-  fineType: "fixed" | "percentage";
+  fineType: "percentage" | "fixed_per_share" | "fixed_per_installment";
   fineValue: number;
+  shareQuantity: number;
   gracePeriodDays: number;
   isCumulative: boolean;
   cumulativeFrequency: "daily" | "weekly" | "monthly";
   maxFineAmount: number | null;
 } {
   const enabled = policy?.enabled ?? policy?.fine_enabled ?? true;
-  const fineType = (policy?.fineType ?? policy?.fine_type ?? "fixed") as "fixed" | "percentage";
+  const rawFineType = policy?.fineType ?? policy?.fine_type ?? "fixed_per_installment";
+  const fineType = (rawFineType === "fixed" ? "fixed_per_installment" : rawFineType) as "percentage" | "fixed_per_share" | "fixed_per_installment";
   const fineValue = policy?.fineValue ?? policy?.fine_value ?? policy?.amount ?? FINE_PER_INSTALLMENT;
+  const shareQuantity = policy?.shareQuantity ?? policy?.share_quantity ?? 1;
   const gracePeriodDays = policy?.gracePeriodDays ?? policy?.grace_period_days ?? 5;
   const isCumulative = policy?.isCumulative ?? policy?.is_cumulative ?? true;
   const cumulativeFrequency = (policy?.cumulativeFrequency ?? policy?.cumulative_frequency ?? "monthly") as
@@ -99,6 +104,7 @@ function normalizePolicy(policy?: FinePolicy): {
     enabled,
     fineType,
     fineValue,
+    shareQuantity: shareQuantity <= 0 ? 1 : shareQuantity,
     gracePeriodDays,
     isCumulative,
     cumulativeFrequency,
@@ -151,26 +157,13 @@ export function calculatePerInstallmentFine(
   let baseFine = 0;
   if (normalizedPolicy.fineType === "percentage") {
     baseFine = installment.amount * (normalizedPolicy.fineValue / 100);
+  } else if (normalizedPolicy.fineType === "fixed_per_share") {
+    baseFine = normalizedPolicy.fineValue * normalizedPolicy.shareQuantity;
   } else {
     baseFine = normalizedPolicy.fineValue;
   }
 
-  let periods = 1;
-  if (normalizedPolicy.isCumulative && daysBeyondGrace > 0) {
-    switch (normalizedPolicy.cumulativeFrequency) {
-      case "daily":
-        periods = daysBeyondGrace;
-        break;
-      case "weekly":
-        periods = Math.ceil(daysBeyondGrace / 7);
-        break;
-      case "monthly":
-        periods = Math.ceil(daysBeyondGrace / 30);
-        break;
-      default:
-        periods = 1;
-    }
-  }
+   let periods = 1;
 
   let fine = baseFine * periods;
 

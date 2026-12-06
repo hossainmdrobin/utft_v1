@@ -1,3 +1,9 @@
+/**
+ * JournalEntry Model
+ * In this system, double-entry financial transactions are represented by JournalEntry documents.
+ * "Transaction" in accounting routes and services corresponds to this model.
+ */
+
 import { Schema, model, models, Document } from "mongoose";
 
 export type JournalEntryStatus = "draft" | "posted" | "void";
@@ -33,7 +39,7 @@ const journalEntrySchema = new Schema<IJournalEntry>({
   date: { type: Date, required: true },
   reference: { type: String },
   member: { type: Schema.Types.ObjectId, ref: "Member" },
-  description: { type: String, required: true },
+  description: { type: String, required: false },
   lines: [journalEntryLineSchema],
   status: { type: String, enum: ["draft", "posted", "void"], default: "posted" },
 }, { timestamps: true });

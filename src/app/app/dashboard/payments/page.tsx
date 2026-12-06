@@ -110,14 +110,15 @@ export default function PaymentsPage() {
         }
         return {
             enabled: settings?.data?.fine_enabled ?? true,
-            fineType: "fixed",
-            fineValue: settings?.data?.amount ?? 100,
+            fineType: (settings?.data?.fine_type ?? "fixed_per_installment") as "percentage" | "fixed_per_share" | "fixed_per_installment",
+            fineValue: settings?.data?.fine_value ?? 100,
+            shareQuantity: currentUserData?.data?.share_quantity ?? 1,
             gracePeriodDays: 5,
             isCumulative: true,
             cumulativeFrequency: "monthly",
             maxFineAmount: null,
         };
-    }, [activeFineRule, settings]);
+    }, [activeFineRule, settings, currentUserData?.data?.share_quantity]);
 
     const summary = useMemo(() => calculateFinancialSummary(records, currentDate, finePolicy), [records, currentDate, finePolicy]);
 
@@ -336,6 +337,12 @@ export default function PaymentsPage() {
                         <p>Warning window: {INSTALLMENT_WARNING_DAYS} days</p>
                         <p>Due soon threshold: 1-5 days before due date</p>
                         <p>Payment behavior: only successfully confirmed transactions mark installments as paid.</p>
+                        <p>Your share quantity: {currentUserData?.data?.share_quantity ?? 1}</p>
+                        <p>Fine on Late payment: {currency(
+                          settings?.data?.fine_type === "fixed_per_share"
+                            ? (settings?.data?.fine_value ?? 0) * (currentUserData?.data?.share_quantity ?? 1)
+                            : (settings?.data?.fine_value ?? 0)
+                        )}</p>
                     </CardContent>
                 </Card>
             </div>

@@ -18,7 +18,13 @@ export interface SettingInput {
   default_contribution_amount: number;
   default_due_day: number;
   fine_enabled: boolean;
+  fine_type?: string;
+  fine_value?: number;
   next_member_serial: number;
   share_value: number;
+  installmentAccounting?: {
+    debitAccount?: string;
+    creditAccount?: string;
+  };
   updated_by?: string;
 }

@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { getCurrentDhakaDate, monthArray } from "@/lib/date/dhaka";
+import { calculatePerInstallmentFine, mapInstallmentToRecord, FinePolicy } from "@/app/app/dashboard/payments/installment-logic";
 import { useGetSettingsQuery } from "@/store/slices/settingSlice/api.setting";
 import {
   Installment,
@@ -95,6 +96,17 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
     shareValue > 0
       ? shareQuantity * shareValue
       : Number(settings?.data?.default_contribution_amount) || 0;
+
+  const finePolicy: FinePolicy = {
+    enabled: settings?.data?.fine_enabled ?? true,
+    fineType: (settings?.data?.fine_type ?? "fixed_per_installment") as "percentage" | "fixed_per_share" | "fixed_per_installment",
+    fineValue: settings?.data?.fine_value ?? 100,
+    shareQuantity,
+    gracePeriodDays: 5,
+    isCumulative: true,
+    cumulativeFrequency: "monthly",
+    maxFineAmount: null,
+  };
 
   const formatCurrency = (amount: number) => `${currencySymbol}${Number(amount || 0).toFixed(2)}`;
 
@@ -179,10 +191,13 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
     });
   }, [advanceCount, startPeriod, defaultDueDay, monthlyAmount, currentDhaka]);
 
-  const handleMarkAsPaid = async (item: Installment) => {
+   const handleMarkAsPaid = async (item: Installment) => {
     if (!item._id) return;
     try {
       setActionLoadingId(item._id);
+      const record = mapInstallmentToRecord(item, defaultDueDay);
+      const fine = calculatePerInstallmentFine(record, new Date(), finePolicy);
+      const baseAmount = Number(item.amount) > 0 ? Number(item.amount) : monthlyAmount;
       await actionOnInstallment({
         id: item._id,
         memberId,
@@ -190,6 +205,7 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
         payment_status: "paid",
         paid_at: new Date().toISOString(),
         method: "manual",
+        amount: baseAmount + fine,
       }).unwrap();
       toast({
         title: "Installment Updated",
@@ -313,15 +329,25 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {dueInstallments.map((item) => {
-                        const overdue = isOverdue(item);
-                        const isActionLoading = actionLoadingId === item._id;
-                        return (
-                          <TableRow key={item._id || `${item.year}-${item.month}`}>
-                            <TableCell className="font-medium">
-                              {formatPeriod(item.year, item.month)}
-                            </TableCell>
-                            <TableCell>{formatCurrency(item.amount)}</TableCell>
+                       {dueInstallments.map((item) => {
+                         const overdue = isOverdue(item);
+                         const isActionLoading = actionLoadingId === item._id;
+                         const record = mapInstallmentToRecord(item, defaultDueDay);
+                         const fine = calculatePerInstallmentFine(record, new Date(), finePolicy);
+                         const baseAmount = Number(item.amount) > 0 ? Number(item.amount) : monthlyAmount;
+                         return (
+                           <TableRow key={item._id || `${item.year}-${item.month}`}>
+                             <TableCell className="font-medium">
+                               {formatPeriod(item.year, item.month)}
+                             </TableCell>
+                             <TableCell>
+                               {formatCurrency(baseAmount + fine)}
+                               {fine > 0 && (
+                                 <span className="text-xs text-muted-foreground ml-1">
+                                   (incl. {formatCurrency(fine)} fine)
+                                 </span>
+                               )}
+                             </TableCell>
                             <TableCell>
                               {formatDueDate(item.year, item.month, item.day || defaultDueDay)}
                             </TableCell>

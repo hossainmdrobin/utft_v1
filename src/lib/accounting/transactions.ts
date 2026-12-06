@@ -1,3 +1,9 @@
+/**
+ * Accounting Transaction Service
+ * In this system, double-entry financial transactions are recorded as JournalEntry documents.
+ * "Transaction" and "JournalEntry" refer to the same underlying accounting ledger records.
+ */
+
 import { connectDB } from "@/integrations/mongodb/connection";
 import { Account } from "@/models/Account";
 import { JournalEntry } from "@/models/JournalEntry";
@@ -9,7 +15,7 @@ const JournalEntryModel = JournalEntry as any;
 
 const DEBIT_NORMAL_TYPES = new Set(["asset", "expense"]);
 
-function balanceDelta(accountType: string, debit: number, credit: number): number {
+export function balanceDelta(accountType: string, debit: number, credit: number): number {
   const d = Number(debit) || 0;
   const c = Number(credit) || 0;
   if (DEBIT_NORMAL_TYPES.has(accountType)) {
@@ -73,7 +79,7 @@ export async function getTransactionById(id: string) {
   return entry;
 }
 
-export async function createTransaction(data: any, user?: any) {
+export async function createTransaction(data: any, user?: any, session?: any) {
   await connectDB();
   const { date, reference, member, description, lines, status = "posted" } = data;
   if (!date) {
@@ -93,7 +99,7 @@ export async function createTransaction(data: any, user?: any) {
     throw new Error("Total debits must equal total credits");
   }
 
-  const entry = await JournalEntryModel.create({
+  const entryDoc = new JournalEntryModel({
     date: new Date(date),
     reference: reference || undefined,
     member: member || null,
@@ -101,18 +107,24 @@ export async function createTransaction(data: any, user?: any) {
     lines,
     status,
     created_by: user?._id || user?.id || undefined,
+    actioned_by: user?._id || user?.id || undefined,
   });
+  const entry = await entryDoc.save(session ? { session } : undefined);
 
   if (status === "posted") {
     const lineAccountIds = [...new Set(lines.map((line) => String(line.account)))];
-    const accounts = await AccountModel.find({
+    const accountsQuery = AccountModel.find({
       _id: { $in: lineAccountIds.map((id) => new Types.ObjectId(id)) },
-    }).lean();
-    const accountById = new Map(accounts.map((acc) => [String(acc._id), acc]));
+    });
+    if (session) accountsQuery.session(session);
+    const accounts = await accountsQuery.lean();
+    const accountById = new Map(accounts.map((acc: any) => [String(acc._id), acc]));
+    const distinctQuery = AccountModel.distinct("parentAccount", {
+      parentAccount: { $in: lineAccountIds },
+    });
+    if (session) distinctQuery.session(session);
     const parentAccountIds = new Set(
-      (await AccountModel.distinct("parentAccount", {
-        parentAccount: { $in: lineAccountIds },
-      })).map(String),
+      (await distinctQuery).map(String),
     );
     for (const line of lines) {
       const account = accountById.get(String(line.account)) as any;
@@ -125,12 +137,13 @@ export async function createTransaction(data: any, user?: any) {
       await AccountModel.findByIdAndUpdate(
         line.account,
         { $inc: { balance: balanceDelta(account.type, line.debit, line.credit) } },
+        session ? { session } : undefined,
       );
     }
   }
 
   try {
-    await AuditLog.create({
+    const logDoc = new (AuditLog as any)({
       table_name: "JournalEntry",
       record_id: String((entry as any)._id),
       action: "INSERT",
@@ -139,6 +152,7 @@ export async function createTransaction(data: any, user?: any) {
       changed_at: new Date().toISOString(),
       new_data: entry,
     });
+    await logDoc.save(session ? { session } : undefined);
   } catch (e) {
     console.log("Audit log error:", e);
   }

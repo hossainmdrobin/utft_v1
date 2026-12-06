@@ -64,7 +64,7 @@ This project is built with:
 
 Simply open [Lovable](https://lovable.dev/projects/995ace2e-d080-4181-9e69-071feedfa207) and click on Share -> Publish.
 
-## Can I connect a custom domain to my Lovable project?
+## Can I connect a custom domain to your Lovable project?
 
 Yes, you can!
 
@@ -72,6 +72,68 @@ To connect a domain, navigate to Project > Settings > Domains and click Connect 
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
 # utft_v1
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js and npm installed ([install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating))
+- MongoDB database available
+
+### Installation
+
+```sh
+# Step 1: Clone the repository using the project's Git URL.
+git clone <YOUR_GIT_URL>
+
+# Step 2: Navigate to the project directory.
+cd <YOUR_PROJECT_NAME>
+
+# Step 3: Install the necessary dependencies.
+npm i
+```
+
+### Environment Setup
+
+Copy the environment variables into a `.env.local` file in the project root:
+
+```env
+MONGODB_URI=mongodb://localhost:27017/utft
+NEXT_PUBLIC_APP_URL=https://your-domain.example
+AAMARPAY_STORE_ID=your-store-id
+AAMARPAY_SIGNATURE_KEY=your-signature-key
+AAMARPAY_SANDBOX=true
+CRON_SECRET=your-random-cron-secret
+```
+
+### Available Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start the Next.js development server with auto-reloading. |
+| `npm run build` | Build the Next.js application for production. |
+| `npm run start` | Start the Next.js production server. |
+| `npm run lint` | Run ESLint to check for code issues. |
+| `npm run agenda:worker` | Run the Agenda cron worker for monthly installments. |
+| `npm run clear` | Clear all documents from every MongoDB collection except `setting`. |
+
+### Database Clearing CLI (`npm run clear`)
+
+The `npm run clear` command runs a standalone TypeScript script (`scripts/clear-db.ts`) in the server-side Node.js environment.
+
+What it does:
+1. Connects to MongoDB using the project's existing `connectDB` utility.
+2. Deletes all documents from every collection **except** the `setting` collection.
+3. Leaves the `setting` collection completely untouched.
+4. Does **not** drop the database or delete any collections.
+5. Closes the MongoDB connection after execution.
+6. Prints a success or error message.
+
+Environment variables (`.env`, `.env.local`, etc.) are loaded automatically when running from the project root.
+
+```sh
+npm run clear
+```
 
 ## AamarPay configuration
 
