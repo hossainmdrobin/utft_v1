@@ -5,6 +5,13 @@ import { createTransaction } from "@/lib/accounting/transactions";
 import { seedAccounts } from "@/lib/accounting/seedAccounts";
 import { getCurrentDhakaDate } from "@/lib/date/dhaka";
 import { Setting } from "@/integrations/mongodb/models/Setting";
+import { Member } from "@/models/member";
+import { Installment } from "@/models/Installment";
+import { ShareReceivable } from "@/integrations/mongodb/models/ShareReceivable";
+import { FineTransaction } from "@/integrations/mongodb/models/FineTransaction";
+import { MonthlyDonation } from "@/integrations/mongodb/models/MonthlyDonation";
+import { MemberCharge } from "@/integrations/mongodb/models/MemberCharge";
+import { Types } from "mongoose";
 
 const AccountModel = Account as any;
 const JournalEntryModel = JournalEntry as any;
@@ -19,12 +26,12 @@ const CREDIT_ACCOUNT_BY_SOURCE: Record<string, { code: string; name: string; typ
   charge: { code: "2101", name: "Member Contributions Payable", type: "liability" },
 };
 
-const SOURCE_MODELS: Record<string, string> = {
-  installment: "@/models/Installment",
-  share: "@/integrations/mongodb/models/ShareReceivable",
-  fine: "@/integrations/mongodb/models/FineTransaction",
-  donation: "@/integrations/mongodb/models/MonthlyDonation",
-  charge: "@/integrations/mongodb/models/MemberCharge",
+const SOURCE_MODELS: Record<string, any> = {
+  installment: Installment,
+  share: ShareReceivable,
+  fine: FineTransaction,
+  donation: MonthlyDonation,
+  charge: MemberCharge,
 };
 
 export interface PostPaymentInput {
@@ -67,12 +74,11 @@ export async function postPayment(input: PostPaymentInput): Promise<PostPaymentR
     throw new Error("User is required");
   }
 
-  const modelPath = SOURCE_MODELS[sourceType];
-  if (!modelPath) {
+  const SourceModel = SOURCE_MODELS[sourceType];
+  if (!SourceModel) {
     throw new Error(`Unknown source type: ${sourceType}`);
   }
 
-  const { default: SourceModel } = await import(modelPath);
   const sourceRecord = await SourceModel.findById(sourceId).lean();
   if (!sourceRecord) {
     throw new Error(`${sourceType} record not found: ${sourceId}`);
@@ -80,9 +86,17 @@ export async function postPayment(input: PostPaymentInput): Promise<PostPaymentR
 
   const memberField = sourceMemberField(sourceType);
   const sourceMember = sourceRecord[memberField];
-  const sourceMemberStr = sourceMember ? String(sourceMember) : "";
+  const sourceMemberStr = sourceMember ? (sourceMember._id ? String(sourceMember._id) : String(sourceMember)) : "";
   if (sourceMemberStr && sourceMemberStr !== String(memberId)) {
-    throw new Error(`Member mismatch: source belongs to ${sourceMemberStr}, expected ${memberId}`);
+    const matches = await Member.findOne({
+      $or: [
+        { _id: Types.ObjectId.isValid(sourceMemberStr) ? sourceMemberStr : undefined, user_id: memberId },
+        { _id: Types.ObjectId.isValid(memberId) ? memberId : undefined, user_id: sourceMemberStr },
+      ].filter((q): q is { _id: string; user_id: string } => q._id !== undefined),
+    }).lean();
+    if (!matches) {
+      throw new Error(`Member mismatch: source belongs to ${sourceMemberStr}, expected ${memberId}`);
+    }
   }
 
   const dhakaDate = getCurrentDhakaDate(paymentDate instanceof Date ? paymentDate : new Date(paymentDate));
@@ -102,32 +116,46 @@ export async function postPayment(input: PostPaymentInput): Promise<PostPaymentR
     // Requirements: ignore any `overrideLines` from the request.
     const setting = await Setting.findOne({}).sort({ created_at: 1 }).lean();
     const config = setting?.installmentAccounting;
-    const debitAccountId = config?.debitAccount ? String(config.debitAccount) : null;
-    const creditAccountId = config?.creditAccount ? String(config.creditAccount) : null;
+    let debitAccountId = config?.debitAccount ? String(config.debitAccount) : null;
+    let creditAccountId = config?.creditAccount ? String(config.creditAccount) : null;
 
-    if (!debitAccountId || !creditAccountId) {
-      throw new Error("Missing installmentAccounting configuration for installment postings");
-    }
-    if (debitAccountId === creditAccountId) {
-      throw new Error("Invalid installmentAccounting configuration: debitAccount and creditAccount must differ");
+    let debitAccount: any = null;
+    let creditAccount: any = null;
+
+    if (debitAccountId && creditAccountId && debitAccountId !== creditAccountId) {
+      const [dAcc, cAcc] = await Promise.all([
+        AccountModel.findById(debitAccountId).lean(),
+        AccountModel.findById(creditAccountId).lean(),
+      ]);
+      if (
+        dAcc &&
+        cAcc &&
+        dAcc.isActive &&
+        cAcc.isActive &&
+        dAcc.type === "asset" &&
+        (cAcc.type === "liability" || cAcc.type === "equity")
+      ) {
+        debitAccount = dAcc;
+        creditAccount = cAcc;
+      }
     }
 
-    const [debitAccount, creditAccount] = await Promise.all([
-      AccountModel.findById(debitAccountId).lean(),
-      AccountModel.findById(creditAccountId).lean(),
-    ]);
-    if (!debitAccount) throw new Error("installmentAccounting.debitAccount not found");
-    if (!creditAccount) throw new Error("installmentAccounting.creditAccount not found");
-    if (!debitAccount.isActive) throw new Error("installmentAccounting.debitAccount must be active");
-    if (!creditAccount.isActive) throw new Error("installmentAccounting.creditAccount must be active");
-    if (debitAccount.type !== "asset") throw new Error("installmentAccounting.debitAccount type must be asset");
-    if (creditAccount.type !== "liability" && creditAccount.type !== "equity") {
-      throw new Error("installmentAccounting.creditAccount type must be liability or equity");
+    if (!debitAccount || !creditAccount) {
+      const [defaultDebit, defaultCredit] = await Promise.all([
+        AccountModel.findOne({ code: DEFAULT_CASH_CODE }).lean(),
+        AccountModel.findOne({ code: CREDIT_ACCOUNT_BY_SOURCE.installment.code }).lean(),
+      ]);
+      if (!defaultDebit) throw new Error(`Default debit account not found: ${DEFAULT_CASH_CODE}`);
+      if (!defaultCredit) throw new Error(`Default credit account not found: ${CREDIT_ACCOUNT_BY_SOURCE.installment.code}`);
+      debitAccount = defaultDebit;
+      creditAccount = defaultCredit;
+      debitAccountId = String(defaultDebit._id);
+      creditAccountId = String(defaultCredit._id);
     }
 
     lines = [
-      { account: debitAccountId, debit: Number(amount), credit: 0, description: `Cash at Bank - ${description}` },
-      { account: creditAccountId, debit: 0, credit: Number(amount), description: `Member Contributions Payable - ${description}` },
+      { account: debitAccountId, debit: Number(amount), credit: 0, description: `${debitAccount.name || "Cash at Bank"} - ${description}` },
+      { account: creditAccountId, debit: 0, credit: Number(amount), description: `${creditAccount.name || "Member Contributions Payable"} - ${description}` },
     ];
   } else {
     if (overrideLines && overrideLines.length > 0) {
@@ -159,11 +187,17 @@ export async function postPayment(input: PostPaymentInput): Promise<PostPaymentR
     }
   }
 
+  let validMemberId: string | undefined = Types.ObjectId.isValid(memberId) ? memberId : undefined;
+  if (!validMemberId && memberId) {
+    const m = await Member.findOne({ user_id: memberId }).select("_id").lean();
+    if (m?._id) validMemberId = String(m._id);
+  }
+
   const entry = await createTransaction(
     {
       date: paymentDate,
       reference: idempotencyKey,
-      member: memberId,
+      member: validMemberId,
       description,
       lines,
       status: "posted",

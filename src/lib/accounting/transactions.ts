@@ -99,15 +99,19 @@ export async function createTransaction(data: any, user?: any, session?: any) {
     throw new Error("Total debits must equal total credits");
   }
 
+  const rawUserId = user?._id || user?.id;
+  const userObjectId = rawUserId && Types.ObjectId.isValid(String(rawUserId)) ? new Types.ObjectId(String(rawUserId)) : undefined;
+  const memberObjectId = member && Types.ObjectId.isValid(String(member)) ? new Types.ObjectId(String(member)) : undefined;
+
   const entryDoc = new JournalEntryModel({
     date: new Date(date),
     reference: reference || undefined,
-    member: member || null,
+    member: memberObjectId || null,
     description: description || "",
     lines,
     status,
-    created_by: user?._id || user?.id || undefined,
-    actioned_by: user?._id || user?.id || undefined,
+    created_by: userObjectId,
+    actioned_by: userObjectId,
   });
   const entry = await entryDoc.save(session ? { session } : undefined);
 

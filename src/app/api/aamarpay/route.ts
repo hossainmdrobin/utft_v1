@@ -51,36 +51,91 @@ export async function POST(request: NextRequest) {
     successUrl.searchParams.set("description", description);
     successUrl.searchParams.set("user_id", String(user._id));
     successUrl.searchParams.set("installments", JSON.stringify(installments));
-    const endpoint = process.env.AAMARPAY_SANDBOX === "true"
+    const isSandbox = process.env.AAMARPAY_SANDBOX === "true";
+    const isMock = process.env.AAMARPAY_MOCK === "true";
+
+    const mockPaymentUrl = `${baseUrl}/api/aamarpay/mock?transactionId=${encodeURIComponent(transactionId)}&amount=${encodeURIComponent(amount.toFixed(2))}&desc=${encodeURIComponent(description)}&successUrl=${encodeURIComponent(successUrl.toString())}&failUrl=${encodeURIComponent(`${baseUrl}/api/aamarpay/callback?status=fail`)}&cancelUrl=${encodeURIComponent(`${baseUrl}/api/aamarpay/callback?status=cancel`)}`;
+
+    if (isMock) {
+        try {
+            await AuditLog.create({
+                table_name: "Payment",
+                record_id: transactionId,
+                action: "CREATE",
+                description: `Payment initiated (Mock) by ${user.full_name || user.user_id || user.role}: ${transactionId}`,
+                new_data: { amount, description, installments, mock: true },
+                changed_by: String(user._id),
+                changed_at: new Date().toISOString(),
+            });
+        } catch (e) {
+            console.log("Audit log error:", e);
+        }
+
+        return NextResponse.json({ paymentUrl: mockPaymentUrl, transactionId });
+    }
+
+    const endpoint = isSandbox
         ? "https://sandbox.aamarpay.com/jsonpost.php"
         : "https://secure.aamarpay.com/jsonpost.php";
 
-    const gatewayResponse = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({
-            store_id: storeId,
-            signature_key: signatureKey,
-            tran_id: transactionId,
-            amount: amount.toFixed(2),
-            currency: "BDT",
-            desc: description,
-            cus_name: 'name',
-            cus_email: 'email@gmail.com',
-            cus_phone: '012343544',
-            cus_add1: "Dhaka",
-            cus_city: "Dhaka",
-            cus_country: "Bangladesh",
-            success_url: successUrl.toString(),
-            fail_url: `${baseUrl}/api/aamarpay/callback?status=fail`,
-            cancel_url: `${baseUrl}/api/aamarpay/callback?status=cancel`,
-            type: "json",
-        }),
-    });
+    let gatewayResponse: Response | null = null;
+    let fetchError: Error | null = null;
 
-    const result = await gatewayResponse.json().catch(() => null);
-    if (!gatewayResponse.ok || !result?.payment_url) {
-        return NextResponse.json({ error: result?.error || "AamarPay did not return a payment URL." }, { status: 502 });
+    try {
+        gatewayResponse = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+                store_id: storeId,
+                signature_key: signatureKey,
+                tran_id: transactionId,
+                amount: amount.toFixed(2),
+                currency: "BDT",
+                desc: description,
+                cus_name: name || user.full_name || user.user_id || 'Member',
+                cus_email: email || user.email || 'member@example.com',
+                cus_phone: phone || user.mobile || '01700000000',
+                cus_add1: "Dhaka",
+                cus_city: "Dhaka",
+                cus_country: "Bangladesh",
+                success_url: successUrl.toString(),
+                fail_url: `${baseUrl}/api/aamarpay/callback?status=fail`,
+                cancel_url: `${baseUrl}/api/aamarpay/callback?status=cancel`,
+                type: "json",
+            }),
+            signal: AbortSignal.timeout(5000),
+        });
+    } catch (err) {
+        fetchError = err instanceof Error ? err : new Error(String(err));
+        console.warn(`AamarPay connection error (${endpoint}):`, fetchError.message);
+    }
+
+    const result = gatewayResponse ? await gatewayResponse.json().catch(() => null) : null;
+    const paymentUrl = result?.payment_url;
+
+    if (!paymentUrl) {
+        if (isSandbox) {
+            console.warn(`AamarPay sandbox unreachable (${fetchError?.message || result?.error || "no payment URL"}). Falling back to local payment simulator.`);
+            try {
+                await AuditLog.create({
+                    table_name: "Payment",
+                    record_id: transactionId,
+                    action: "CREATE",
+                    description: `Payment initiated (Sandbox Fallback) by ${user.full_name || user.user_id || user.role}: ${transactionId}`,
+                    new_data: { amount, description, installments, fallback: true },
+                    changed_by: String(user._id),
+                    changed_at: new Date().toISOString(),
+                });
+            } catch (e) {
+                console.log("Audit log error:", e);
+            }
+            return NextResponse.json({ paymentUrl: mockPaymentUrl, transactionId });
+        }
+
+        const errorMessage = fetchError
+            ? `Connection to payment gateway timed out: ${fetchError.message}`
+            : result?.error || "AamarPay did not return a payment URL.";
+        return NextResponse.json({ error: errorMessage }, { status: 502 });
     }
 
     try {
@@ -97,5 +152,5 @@ export async function POST(request: NextRequest) {
         console.log("Audit log error:", e);
     }
 
-    return NextResponse.json({ paymentUrl: result.payment_url, transactionId });
+    return NextResponse.json({ paymentUrl, transactionId });
 }

@@ -49,3 +49,4 @@ installmentSchema.index({ member: 1, month: 1, year: 1 }, { unique: true, sparse
 export const Installment =
   models.Installment || model("Installment", installmentSchema);
 export type InstallmentDoc = IInstallment;
+export default Installment;

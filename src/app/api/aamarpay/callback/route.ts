@@ -3,27 +3,28 @@ import type { InstallmentDoc } from "@/models/Installment";
 import { GatewayTransaction } from "@/models/GatewayTransaction";
 import { Member } from "@/models/member";
 import { AuditLog } from "@/integrations/mongodb/models/AuditLog";
+import { connectDB } from "@/integrations/mongodb/connection";
+import { postPayment } from "@/lib/accounting/autoPost";
 import { getCurrentDhakaDate } from "@/lib/date/dhaka";
 import { NextRequest, NextResponse } from "next/server";
+import { Types } from "mongoose";
 
 export const dynamic = "force-dynamic";
 
-
-
 export async function POST(request: NextRequest) {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
   try {
+    await connectDB();
     const url = new URL(request.url);
-    // Extract a single parameter
     const formData = await request.formData();
     const status = String(formData.get("pay_status") || formData.get("status") || "").toLowerCase();
-    // console.log("AamarPay callback received with status:", { status, transaction_id });
     const isSuccessful = status === "success" || status === "successful" || status === "completed";
     if (isSuccessful) {
-      const transaction_id = url.searchParams.get("transactionId");
-      const amount = url.searchParams.get('amount')
-      const member = url.searchParams.get('user_id')
-      const installmentStatus = url.searchParams.get('installmentStatus')
-      const description = url.searchParams.get('description')
+      const transaction_id = url.searchParams.get("transactionId") || String(formData.get("mer_txnid") || formData.get("tran_id") || "");
+      const amount = url.searchParams.get('amount') || String(formData.get("amount") || "");
+      const member = url.searchParams.get('user_id') || String(formData.get("opt_a") || "");
+      const installmentStatus = url.searchParams.get('installmentStatus');
+      const description = url.searchParams.get('description');
       const { month, year } = getCurrentDhakaDate();
       const parsedInstallments = JSON.parse(url.searchParams.get('installments') || "[]");
       const installments = Array.isArray(parsedInstallments)
@@ -49,16 +50,25 @@ export async function POST(request: NextRequest) {
         : (installments.length === 0 ? "regular" : "advance");
       const installmentAmount = Number(amount) / Math.max(periods.length, 1);
 
-      const memberDoc = member ? await Member.findOne({ user_id: member }).lean() : null;
-      const changedBy = memberDoc?._id ? String(memberDoc._id) : undefined;
-      const changedByName = memberDoc?.full_name || member || "system";
+      const memberDoc = member
+        ? await Member.findOne(
+            Types.ObjectId.isValid(member)
+              ? { $or: [{ _id: member }, { user_id: member }] }
+              : { user_id: member }
+          ).lean()
+        : null;
+      const memberObjectId = memberDoc?._id;
+      const changedBy = memberObjectId ? String(memberObjectId) : undefined;
+      const changedByName = memberDoc?.full_name || memberDoc?.user_id || member || "system";
 
       let savedInstallments: InstallmentDoc[] = [];
-      if (member) {
+      if (memberObjectId) {
         savedInstallments = (await Promise.all(
           periods.map(async ({ month: installmentMonth, year: installmentYear, day: installmentDay }) => {
             const query = {
-              member,
+              ...(memberDoc
+                ? { member: memberDoc._id }
+                : { member: memberObjectId }),
               month: installmentMonth,
               year: installmentYear,
               ...(installmentDay !== undefined ? { day: installmentDay } : {}),
@@ -70,14 +80,14 @@ export async function POST(request: NextRequest) {
                 payment_status: "paid",
                 paid_at: new Date().toISOString(),
                 amount: installmentAmount,
-                member,
+                member: memberObjectId,
                 month: installmentMonth,
                 year: installmentYear,
                 day: installmentDay ?? undefined,
                 status: normalizedStatus,
                 date: new Date().toISOString(),
                 method: "aamarpay",
-                description: description || "Installment payment",
+                description: description || `Installment payment for ${installmentMonth}/${installmentYear}`,
               },
             };
 
@@ -102,7 +112,7 @@ export async function POST(request: NextRequest) {
             status: normalizedStatus,
             date: new Date().toISOString(),
             method: "aamarpay",
-            description: description || "Installment payment",
+            description: description || `Installment payment for ${installmentMonth}/${installmentYear}`,
           })),
         );
       }
@@ -132,43 +142,55 @@ export async function POST(request: NextRequest) {
         console.log("Audit log error:", e);
       }
 
-      if (transaction_id && member) {
+      if (transaction_id && memberObjectId) {
         await GatewayTransaction.create({
           transaction_id,
-          member,
+          member: String(memberObjectId),
           amount: Number(amount),
           description: description || "",
           status: "success",
         });
       }
 
+      const postingUser = {
+        _id: memberObjectId ? String(memberObjectId) : undefined,
+        id: memberObjectId ? String(memberObjectId) : undefined,
+        full_name: memberDoc?.full_name || memberDoc?.user_id || "system",
+        user_id: memberDoc?.user_id,
+        role: memberDoc?.role || "member",
+      };
+
       try {
-        const { postPayment } = await import("@/lib/accounting/autoPost");
-        const memberDoc = await Member.findOne({ user_id: member }).lean();
         await Promise.all(
           savedInstallments.map(async (installment) => {
             await postPayment({
               sourceType: "installment",
               sourceId: String(installment._id),
-              paymentReference: transaction_id,
-              memberId: String(memberDoc?._id || member),
+              paymentReference: transaction_id || undefined,
+              memberId: String(memberObjectId || member),
               paymentDate: installment.date || new Date().toISOString(),
               amount: installmentAmount,
-              description: installment.description || "Installment payment",
-              user: {
-                _id: String(memberDoc?._id),
-                full_name: memberDoc?.full_name || member,
-                role: memberDoc?.role,
-              },
+              description: installment.description || `Installment payment for ${installment.month}/${installment.year}`,
+              user: postingUser,
             });
           }),
         );
       } catch (e) {
         console.error("Auto-post journal entry error (non-blocking):", e);
+        try {
+          await AuditLog.create({
+            table_name: "JournalEntry",
+            record_id: transaction_id || "aamarpay-callback",
+            action: "AUTO_POST_FAILED",
+            description: `Auto-post journal entry failed for AamarPay payment: ${e instanceof Error ? e.message : String(e)}`,
+            changed_by: changedBy,
+            changed_at: new Date().toISOString(),
+          });
+        } catch (logErr) {
+          console.error("Audit log error:", logErr);
+        }
       }
     }
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    // return redirectToPayments(request, isSuccessful ? "success" : status === "cancel" ? "cancel" : "fail");
     return NextResponse.redirect(`${baseUrl}/app/dashboard/payments`, 303);
   } catch (error) {
     console.error("Error processing AamarPay callback:", error);
@@ -183,6 +205,6 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       console.log("Audit log error:", e);
     }
-    return NextResponse.redirect(`${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/app/dashboard/payments`, 303);
+    return NextResponse.redirect(`${baseUrl}/app/dashboard/payments`, 303);
   }
 }
