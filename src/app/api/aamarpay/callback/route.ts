@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
               : { user_id: member }
           ).lean()
         : null;
-      const memberObjectId = memberDoc?._id || (member && Types.ObjectId.isValid(member) ? member : undefined);
+      const memberObjectId = memberDoc?._id;
       const changedBy = memberObjectId ? String(memberObjectId) : undefined;
       const changedByName = memberDoc?.full_name || memberDoc?.user_id || member || "system";
 
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
           periods.map(async ({ month: installmentMonth, year: installmentYear, day: installmentDay }) => {
             const query = {
               ...(memberDoc
-                ? { $or: [{ member: memberDoc._id }, { member: memberDoc.user_id }] }
+                ? { member: memberDoc._id }
                 : { member: memberObjectId }),
               month: installmentMonth,
               year: installmentYear,
