@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 
 export async function POST(request: NextRequest) {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
   try {
     const url = new URL(request.url);
     // Extract a single parameter
@@ -167,8 +168,6 @@ export async function POST(request: NextRequest) {
         console.error("Auto-post journal entry error (non-blocking):", e);
       }
     }
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    // return redirectToPayments(request, isSuccessful ? "success" : status === "cancel" ? "cancel" : "fail");
     return NextResponse.redirect(`${baseUrl}/app/dashboard/payments`, 303);
   } catch (error) {
     console.error("Error processing AamarPay callback:", error);
@@ -183,6 +182,6 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       console.log("Audit log error:", e);
     }
-    return NextResponse.redirect(`${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/app/dashboard/payments`, 303);
+    return NextResponse.redirect(`${baseUrl}/app/dashboard/payments`, 303);
   }
 }
