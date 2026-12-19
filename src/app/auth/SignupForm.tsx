@@ -19,8 +19,6 @@ export default function SignupForm({ open, onOpenChange, onSuccess, editMember,i
   const [updateAuthUser, {data:updatedData, isLoading: updateLoading }] = useUpdateAuthUserMutation();
   const route = useRouter();
   const [formData, setFormData] = useState({
-    form_no: "",
-    full_name: "",
     father_name: "",
     mother_name: "",
     date_of_birth: "",
@@ -43,8 +41,6 @@ export default function SignupForm({ open, onOpenChange, onSuccess, editMember,i
   useEffect(() => {
     if (editMember && open) {
       setFormData({
-        form_no: editMember.form_no || "",
-        full_name: editMember.full_name || "",
         father_name: editMember.father_name || "",
         mother_name: editMember.mother_name || "",
         date_of_birth: editMember.date_of_birth || "",
@@ -65,8 +61,6 @@ export default function SignupForm({ open, onOpenChange, onSuccess, editMember,i
       });
     } else if (!open) {
       setFormData({
-        form_no: "",
-        full_name: "",
         father_name: "",
         mother_name: "",
         date_of_birth: "",
@@ -116,23 +110,6 @@ export default function SignupForm({ open, onOpenChange, onSuccess, editMember,i
           <div className="space-y-4">
             <h3 className="font-semibold text-lg">Basic Information</h3>
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="form_no">Form No</Label>
-                <Input
-                  id="form_no"
-                  value={formData.form_no}
-                  onChange={(e) => handleChange("form_no", e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="full_name">Full Name *</Label>
-                <Input
-                  id="full_name"
-                  value={formData.full_name}
-                  onChange={(e) => handleChange("full_name", e.target.value)}
-                  required
-                />
-              </div>
               <div className="space-y-2">
                 <Label htmlFor="father_name">Father's Name</Label>
                 <Input
@@ -269,21 +246,6 @@ export default function SignupForm({ open, onOpenChange, onSuccess, editMember,i
                   value={formData.email}
                   required
                   onChange={(e) => handleChange("email", e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Membership Information */}
-          <div className="space-y-4">
-            <h3 className="font-semibold text-lg">Membership Information</h3>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="share_quantity">Share Quantity</Label>
-                <Input
-                  id="share_quantity"
-                  type="number"
-                  disabled
                 />
               </div>
             </div>

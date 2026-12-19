@@ -223,7 +223,7 @@ export function JournalEntriesList() {
 
       {!filteredEntries?.length ? (
         <div className="text-center py-12 text-muted-foreground">
-          <p>No journal entries found jlhgi</p>
+          <p>No journal entries found</p>
         </div>
       ) : (
         <div className="border rounded-lg">
