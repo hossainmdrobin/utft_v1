@@ -135,7 +135,7 @@ export default function InstallmentsPage() {
   );
 
   const { data: membersData, isLoading: membersLoading } = useGetMembersQuery(
-    { stage: "approved" },
+    { stage: "active" },
     {
       skip: !isAdmin,
     },
@@ -145,8 +145,8 @@ export default function InstallmentsPage() {
     const rawDocs: Installment[] = installmentData?.data ?? [];
     const membersList: MemberItem[] = (membersData?.data as MemberItem[]) ?? [];
 
-    const approvedList = membersList.filter(
-      (m) => m.stage === "approved" && (Number(m.share_quantity) || 0) > 0,
+    const activeList = membersList.filter(
+      (m) => m.stage === "active" && (Number(m.share_quantity) || 0) > 0,
     );
 
     // Map existing installment docs by member ID, preferring paid doc if multiple exist
@@ -175,7 +175,7 @@ export default function InstallmentsPage() {
     const period = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`;
     const dueDate = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(defaultDueDay).padStart(2, "0")}`;
 
-    for (const member of approvedList) {
+    for (const member of activeList) {
       const memberId = String(member._id);
       const expectedAmount = (Number(member.share_quantity) || 0) * shareValue;
       totalExpected += expectedAmount;
@@ -225,7 +225,7 @@ export default function InstallmentsPage() {
     }
 
     // Preserve any recorded installment from database that wasn't included above
-    // (e.g. non-approved members or additional payments)
+    // (e.g. non-active members or additional payments)
     for (const doc of rawDocs) {
       if (!usedDocIds.has(String(doc._id))) {
         const record = mapInstallmentToRecord(doc as unknown as Record<string, unknown>, defaultDueDay);
@@ -247,7 +247,7 @@ export default function InstallmentsPage() {
         totalDue,
         paidCount,
         dueCount,
-        approvedCount: approvedList.length,
+        activeCount: activeList.length,
       },
       allRows: unifiedRows,
     };
@@ -355,7 +355,7 @@ export default function InstallmentsPage() {
           <CardContent>
             <div className="text-2xl font-bold">{currency(summary.totalExpected)}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {summary.approvedCount} approved {summary.approvedCount === 1 ? "member" : "members"}
+              {summary.activeCount} active {summary.activeCount === 1 ? "member" : "members"}
             </p>
           </CardContent>
         </Card>

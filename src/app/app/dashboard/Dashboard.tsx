@@ -20,10 +20,10 @@ export default function Dashboard() {
 console.log(installmentsData)
   const members = membersData?.data ?? [];
   const totalMembers = members.length;
-  const activeMembers = members.filter((m) => m.stage === "approved").length;
+  const activeMembers = members.filter((m) => m.stage === "active").length;
   const pendingMembers = members.filter((m) => m.stage === "pending").length;
   const totalShares = members
-    .filter((m) => m.stage === "approved")
+    .filter((m) => m.stage === "active")
     .reduce((sum, m) => sum + (m.share_quantity || 0), 0);
   const sharePrice = settings?.data?.share_value ?? 1000;
   const totalShareValue = totalShares * sharePrice;
@@ -178,7 +178,7 @@ console.log(installmentsData)
                           </p>
                         </div>
                       </div>
-                      <Badge variant={member.stage === "approved" ? "default" : "secondary"}>
+                      <Badge variant={member.stage === "active" ? "default" : "secondary"}>
                         {member.member_type}
                       </Badge>
                     </Link>

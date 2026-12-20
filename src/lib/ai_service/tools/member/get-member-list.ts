@@ -15,7 +15,7 @@ import {
 } from "./types";
 
 const schema = z.object({
-  status: z.enum(["initiated", "pending", "approved", "rejected", "deceased", "inactive"]).optional().describe("Filter by membership stage."),
+  status: z.enum(["initiated", "pending", "active", "rejected", "deceased", "inactive"]).optional().describe("Filter by membership stage."),
   registered_from: z.string().optional().describe("ISO date string. Include members registered on or after this date."),
   registered_to: z.string().optional().describe("ISO date string. Include members registered on or before this date."),
   limit: z.number().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT).describe("Maximum number of results to return. Default 10, max 50."),

@@ -16,7 +16,7 @@ export const roles = [
 export const status = [
     { name: "Initiated", value: 'initiated' },
     { name: "Pending", value: 'pending' },
-    { name: "Approved", value: 'approved' },
+    { name: "Active", value: 'active' },
     { name: "Rejected", value: 'rejected' },
     { name: "Deceased", value: 'deceased' },
     { name: "Inactive", value: 'inactive' }

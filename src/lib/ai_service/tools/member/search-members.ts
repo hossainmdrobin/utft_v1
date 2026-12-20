@@ -19,7 +19,7 @@ const schema = z.object({
   member_id: z.string().optional().describe("Exact identifier match. Accepts MongoDB ObjectId, user_id, form_no, serial number, or unique_code."),
   phone: z.string().optional().describe("Partial match on mobile phone number."),
   email: z.string().optional().describe("Exact or partial match on email address (case-insensitive)."),
-  status: z.enum(["initiated", "pending", "approved", "rejected", "deceased", "inactive"]).optional().describe("Exact membership stage filter."),
+  status: z.enum(["initiated", "pending", "active", "rejected", "deceased", "inactive"]).optional().describe("Exact membership stage filter."),
   limit: z.number().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT).describe("Maximum number of results to return. Default 10, max 50."),
   skip: z.number().min(0).default(0).describe("Number of results to skip for pagination."),
   sort_by: z.enum(["created_at", "full_name", "serial", "form_no", "stage"]).optional().describe("Field to sort results by. Defaults to created_at."),
@@ -101,7 +101,7 @@ export const searchMembersTool = tool(
   },
   {
     name: "search_members",
-    description: "Search members using flexible filters. Supports partial text matching on name, phone, email, and exact matching on member ID (ObjectId, user_id, form_no, serial number). Filter by membership stage (initiated/pending/approved/rejected/deceased/inactive). Returns paginated results with total count. Default limit 10, max 50. Use when the user wants to find one or more members without knowing the exact ID.",
+    description: "Search members using flexible filters. Supports partial text matching on name, phone, email, and exact matching on member ID (ObjectId, user_id, form_no, serial number). Filter by membership stage (initiated/pending/active/rejected/deceased/inactive). Returns paginated results with total count. Default limit 10, max 50. Use when the user wants to find one or more members without knowing the exact ID.",
     schema,
   },
 );

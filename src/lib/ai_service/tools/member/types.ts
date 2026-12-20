@@ -4,7 +4,7 @@ export const AUTHORIZED_ROLES = ["admin", "president", "director", "accountant",
 
 export type AuthorizedRole = (typeof AUTHORIZED_ROLES)[number];
 
-export type MemberStage = "initiated" | "pending" | "approved" | "rejected" | "deceased" | "inactive";
+export type MemberStage = "initiated" | "pending" | "active" | "rejected" | "deceased" | "inactive";
 
 export interface ToolAuthContext {
   userId?: string;

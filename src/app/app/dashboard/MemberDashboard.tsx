@@ -269,7 +269,7 @@ export default function MemberDashboard() {
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Membership Status</span>
-                <Badge variant={member?.stage === "approved" ? "default" : "secondary"}>
+                <Badge variant={member?.stage === "active" ? "default" : "secondary"}>
                   {member?.stage || "N/A"}
                 </Badge>
               </div>

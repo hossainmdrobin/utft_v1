@@ -36,7 +36,7 @@ interface IMember extends Document {
 
 const memberSchema = new Schema(
   {
-    stage:{type:String, default:"initiated",enum:['initiated','pending','active','rejected','deceased','inactive']},
+    stage: { type: String, default: "initiated", enum: ['initiated','pending','active','rejected','deceased','inactive'], set: (v: string) => (v === "approved" ? "active" : v) },
     joinDate:{type:Date},
     profile_photo: { type: String, default: "" },
     user_id: { type: String, required: true },

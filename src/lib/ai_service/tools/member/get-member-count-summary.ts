@@ -11,7 +11,7 @@ import {
 } from "./types";
 
 const schema = z.object({
-  status: z.enum(["initiated", "pending", "approved", "rejected", "deceased", "inactive"]).optional().describe("Filter by membership stage."),
+  status: z.enum(["initiated", "pending", "active", "rejected", "deceased", "inactive"]).optional().describe("Filter by membership stage."),
   registered_from: z.string().optional().describe("ISO date string. Include members registered on or after this date."),
   registered_to: z.string().optional().describe("ISO date string. Include members registered on or before this date."),
   year: z.number().min(2000).max(2100).optional().describe("Calendar year. Include members whose created_at year matches this value."),
@@ -84,7 +84,7 @@ export const getMemberCountSummaryTool = tool(
   },
   {
     name: "get_member_count_summary",
-    description: "Answer questions about member statistics. Supports status filtering (initiated/pending/approved/rejected/deceased/inactive), registration date range filtering, and calendar year filtering. Use MongoDB countDocuments for a single total, or aggregation with group_by (stage/role/member_type) for a per-group breakdown. Returns clearly labeled counts. Use when the user wants to know how many members exist, how many are active/pending/inactive, or how many joined in a given period.",
+    description: "Answer questions about member statistics. Supports status filtering (initiated/pending/active/rejected/deceased/inactive), registration date range filtering, and calendar year filtering. Use MongoDB countDocuments for a single total, or aggregation with group_by (stage/role/member_type) for a per-group breakdown. Returns clearly labeled counts. Use when the user wants to know how many members exist, how many are active/pending/inactive, or how many joined in a given period.",
     schema,
   },
 );

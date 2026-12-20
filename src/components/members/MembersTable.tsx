@@ -168,8 +168,8 @@ export function MembersTable({
                           }
                           const memberId = member?._id ?? member?.id;
                           const rawCount = memberId ? unpaidCountByMember.get(String(memberId)) : 0;
-                          const isApproved = member?.stage === "approved";
-                          const effectiveCount = isApproved ? (rawCount ?? 0) : 0;
+                          const isActive = member?.stage === "active";
+                          const effectiveCount = isActive ? (rawCount ?? 0) : 0;
                           return <PaymentStatusBadge status={effectiveCount > 0 ? "due" : "cleared"} />;
                         })()}
                       </TableCell>
@@ -189,8 +189,8 @@ export function MembersTable({
                           }
                           const memberId = member?._id ?? member?.id;
                           const rawCount = memberId ? unpaidCountByMember.get(String(memberId)) : 0;
-                          const isApproved = member?.stage === "approved";
-                          const effectiveCount = isApproved ? (rawCount ?? 0) : 0;
+                          const isActive = member?.stage === "active";
+                          const effectiveCount = isActive ? (rawCount ?? 0) : 0;
                           const shareQty = Number(member?.share_quantity) || 0;
                           const receivable = shareQty * shareValue * effectiveCount;
                           return formatCurrency(receivable);
@@ -204,7 +204,7 @@ export function MembersTable({
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => updateMember({ id: member._id, ...{ stage: "approved" } })}
+                                  onClick={() => updateMember({ id: member._id, ...{ stage: "active" } })}
                                 >
                                   <Check className="h-4 w-4 text-green-600" />
                                 </Button>

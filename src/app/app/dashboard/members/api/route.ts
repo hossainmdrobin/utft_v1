@@ -111,6 +111,10 @@ export async function PATCH(req: NextRequest) {
     { status: 400 }
   );
   try {
+    // Normalize legacy "approved" stage to "active" so the old value cannot persist
+    if (updateData.stage === "approved") {
+      updateData.stage = "active";
+    }
     const oldMember = await Member.findById(id)
     const member = await (Member as any).findByIdAndUpdate(id, updateData, { new: true } as any).lean();
     if (!member) {
@@ -118,8 +122,8 @@ export async function PATCH(req: NextRequest) {
     }
     
     let description = `Member updated by ${user.full_name || user.user_id} (${user.role})`;
-    if (updateData.stage === "approved" && oldMember?.stage !== "approved") {
-      description = `Member APPROVED by ${user.full_name || user.user_id} (${user.role}): ${member.user_id || member.full_name}`;
+    if (updateData.stage === "active" && oldMember?.stage !== "active") {
+      description = `Member ACTIVATED by ${user.full_name || user.user_id} (${user.role}): ${member.user_id || member.full_name}`;
     } else if (updateData.stage === "rejected" && oldMember?.stage !== "rejected") {
       description = `Member REJECTED by ${user.full_name || user.user_id} (${user.role}): ${member.user_id || member.full_name}`;
     } else if (updateData.stage) {
