@@ -11,6 +11,7 @@ import { PersonalDetailsSection } from "./PersonalDetailsSection";
 import { ContactDetailsSection } from "./ContactDetailsSection";
 import { NomineeDetailsSection } from "./NomineeDetailsSection";
 import { PasswordChangeSection } from "./PasswordChangeSection";
+import { OldAccountSettlementSection } from "./OldAccountSettlementSection";
 import { MemberDoc } from "@/models/member";
 
 export default function ProfilePage({ memberProp }: { memberProp?: MemberDoc }) {
@@ -171,9 +172,17 @@ export default function ProfilePage({ memberProp }: { memberProp?: MemberDoc }) 
             <hr />
             <PasswordChangeSection user_id={member.user_id} />
 
+            
+
           </form>
+          
         </div>
+        
       </div>
+      {(
+              !["retired", "closed", "inactive"].includes(member.stage) ||
+              Boolean(member.statementDate || member.serviceCharge || member.transferNote)
+            ) && <OldAccountSettlementSection member={member} />}
     </div>
   );
 }

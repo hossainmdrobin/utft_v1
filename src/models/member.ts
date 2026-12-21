@@ -30,13 +30,22 @@ interface IMember extends Document {
   nominee_name?: string;
   nominee_relation?: string;
   nominee_nid?: string;
+  statementDate?: string;
+  serviceCharge?: number;
+  costIncurredToRemoval?: number;
+  transferNote?: string;
+  downpayment?: number;
+  downpaymentOutstanding?: number;
+  admissionFee?: number;
+  finePaid?: number;
+  otherChargesOutstanding?: number;
   created_at?: string;
   updated_at?: string;
 }
 
 const memberSchema = new Schema(
   {
-    stage: { type: String, default: "initiated", enum: ['initiated','pending','active','rejected','deceased','inactive'], set: (v: string) => (v === "approved" ? "active" : v) },
+    stage: { type: String, default: "initiated", enum: ['initiated','pending','active','rejected','deceased','inactive','retired','closed'], set: (v: string) => (v === "approved" ? "active" : v) },
     joinDate:{type:Date},
     profile_photo: { type: String, default: "" },
     user_id: { type: String, required: true },
@@ -65,6 +74,15 @@ const memberSchema = new Schema(
     nominee_name: { type: String },
     nominee_relation: { type: String },
     nominee_nid: { type: String },
+    statementDate: { type: String },
+    serviceCharge: { type: Number },
+    costIncurredToRemoval: { type: Number },
+    transferNote: { type: String },
+    downpayment: { type: Number },
+    downpaymentOutstanding: { type: Number },
+    admissionFee: { type: Number },
+    finePaid: { type: Number },
+    otherChargesOutstanding: { type: Number },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } }
 );

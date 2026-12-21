@@ -6,7 +6,8 @@ export type InstallmentRecord = {
   period: string;
   dueDate: string;
   amount: number;
-  status: "UNPAID" | "PAID";
+  status:string;
+  isPaid:boolean;
   paymentTransactionId?: string;
   paidAt?: string;
   createdAt: string;
@@ -260,6 +261,7 @@ export function mapInstallmentToRecord(doc: Record<string, unknown>, defaultDueD
     dueDate,
     amount: Number(doc?.amount ?? 0),
     status: isPaid ? "PAID" : "UNPAID",
+    isPaid:doc?.isPaid,
     paymentTransactionId: doc?.transaction_id as string | undefined,
     paidAt: (doc?.paid_at ?? doc?.paidAt ?? (isPaid ? doc?.updated_at ?? doc?.date : undefined)) as string | undefined,
     createdAt: (doc?.created_at ?? doc?.createdAt ?? new Date().toISOString()) as string,
