@@ -45,8 +45,8 @@ console.log(installmentsData)
 
   const recentInstallments = (installmentsData?.data ?? []).slice(0, 5);
 
-  function isUnpaid(installment: { payment_status?: string; status?: string; transaction_id?: string }) {
-    return !installment.transaction_id && installment.payment_status !== "paid" && String(installment.status ?? "").toLowerCase() !== "paid";
+  function isUnpaid(installment: { isPaid?: boolean; payment_status?: string; status?: string; transaction_id?: string }) {
+    return !installment.isPaid;
   }
 
   const currentDhaka = getCurrentDhakaDate();

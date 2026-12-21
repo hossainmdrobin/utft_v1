@@ -35,7 +35,7 @@ const installmentSchema = new Schema(
     year: { type: Number, min: 2000 },
     day: { type: Number, min: 1, max: 31 },
     status: { type: String, default: "regular", enum: ["regular", "due", "advance"] },
-    isPaid:{type:Boolean,default:'true'},
+    isPaid:{type:Boolean,default:true},
     date: { type: String },
     method: { type: String, default: 'aamarpay' },
     member: { type: Schema.Types.ObjectId, ref: "Member" },

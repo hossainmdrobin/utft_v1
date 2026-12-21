@@ -154,10 +154,7 @@ export default function InstallmentsPage() {
     for (const doc of rawDocs) {
       const mId = getMemberIdFromDoc(doc);
       if (!mId) continue;
-      const isPaid =
-        Boolean(doc.transaction_id) ||
-        doc.payment_status === "paid" ||
-        String(doc.status ?? "").toLowerCase() === "paid";
+      const isPaid = Boolean(doc.isPaid);
       if (!installmentByMemberId.has(mId) || isPaid) {
         installmentByMemberId.set(mId, doc);
       }
@@ -182,9 +179,7 @@ export default function InstallmentsPage() {
 
       const doc = installmentByMemberId.get(memberId);
       const isPaid = doc
-        ? Boolean(doc.transaction_id) ||
-          doc.payment_status === "paid" ||
-          String(doc.status ?? "").toLowerCase() === "paid"
+        ? Boolean(doc.isPaid)
         : false;
 
       if (doc) {
@@ -214,7 +209,8 @@ export default function InstallmentsPage() {
           period,
           dueDate,
           amount: expectedAmount,
-          status: "UNPAID",
+          status: "regular",
+          isPaid: false,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -256,10 +252,10 @@ export default function InstallmentsPage() {
   const rows = useMemo(() => {
     return allRows.filter(({ record }) => {
       if (statusFilter === "ALL") return true;
-      if (statusFilter === "PAID") return record.status === "PAID";
+      if (statusFilter === "PAID") return record.isPaid;
 
       // Paid status is handled above; for other filters we use due-date derived status.
-      if (record.status === "PAID") return false;
+      if (record.isPaid) return false;
 
       const derived = getInstallmentStatus(record);
       const normalized = derived === "DUE_SOON" ? "DUE" : derived;
@@ -436,7 +432,7 @@ export default function InstallmentsPage() {
                   </tr>
                 ) : (
                         rows.map(({ record, memberName }) => {
-                    const derived = record.status === "PAID" ? "PAID" : getInstallmentStatus(record);
+                    const derived = record.isPaid ? "PAID" : getInstallmentStatus(record);
                     const normalized = derived === "DUE_SOON" ? "DUE" : derived;
 
                     return (

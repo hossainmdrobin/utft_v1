@@ -65,11 +65,11 @@ export default function MemberDashboard() {
   const summary = calculateFinancialSummary(records, new Date());
   
   const totalContributions = records
-    .filter(r => r.status === "PAID")
+    .filter(r => r.isPaid)
     .reduce((sum, r) => sum + r.amount, 0);
 
   const paidInstallmentsThisYear = records.filter(r => {
-    if (r.status !== "PAID") return false;
+    if (!r.isPaid) return false;
     const recordYear = parseInt(r.period.split('-')[0]);
     return recordYear === year;
   }).length;
@@ -79,7 +79,7 @@ export default function MemberDashboard() {
     return recordYear === year;
   }).length;
 
-  const nextUnpaidInstallment = records.find(r => r.status !== "PAID");
+  const nextUnpaidInstallment = records.find(r => !r.isPaid);
   const nextInstallmentStatus = nextUnpaidInstallment 
     ? getInstallmentStatus(nextUnpaidInstallment, new Date()) 
     : "PAID";
@@ -417,9 +417,9 @@ export default function MemberDashboard() {
               let color = "bg-gray-200";
               
               if (monthRecord) {
-                if (monthRecord.status === "PAID") {
-                  status = "Paid";
-                  color = "bg-green-500";
+              if (monthRecord.isPaid) {
+                status = "Paid";
+                color = "bg-green-500";
                 } else {
                   const st = getInstallmentStatus(monthRecord, new Date());
                   if (st === "OVERDUE") {

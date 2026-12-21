@@ -43,7 +43,7 @@ export default function PaymentsPage() {
         refetch: refetchInstallments,
     } = useGetInstallmentsQuery({ member: String(memberId) }, { skip: !memberId });
 
-    let isPaid = installmentData?.data.find(item => item.month == month && item.year == year)
+    let isPaid = installmentData?.data.find(item => item.month == month && item.year == year)?.isPaid
 
     const { data: gatewayTransactionData, getGetwayTransactionLoading } = useGetGatewayTransactionsQuery(
         { member: String(memberId) },
@@ -123,15 +123,15 @@ export default function PaymentsPage() {
     const summary = useMemo(() => calculateFinancialSummary(records, currentDate, finePolicy), [records, currentDate, finePolicy]);
 
     const totalAmountPaid = useMemo(
-        () => records.filter((r) => r.status === "PAID").reduce((t, r) => t + r.amount, 0),
+        () => records.filter((r) => r.isPaid).reduce((t, r) => t + r.amount, 0),
         [records],
     );
     const totalDueAmount = useMemo(
-        () => records.filter((r) => r.status !== "PAID").reduce((t, r) => t + r.amount, 0) + summary.totalFineAmount,
+        () => records.filter((r) => !r.isPaid).reduce((t, r) => t + r.amount, 0) + summary.totalFineAmount,
         [records, summary.totalFineAmount],
     );
 
-    const nextInstallment = records.find((installment) => installment.status !== "PAID") ?? records[0];
+    const nextInstallment = records.find((installment) => !installment.isPaid) ?? records[0];
     const nextInstallmentStatus = nextInstallment ? getInstallmentStatus(nextInstallment, currentDate) : "PAID";
     const nextDueDays = nextInstallment ? Math.ceil((new Date(nextInstallment.dueDate).getTime() - currentDate.getTime()) / 86400000) : 0;
 

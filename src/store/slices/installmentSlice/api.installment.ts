@@ -64,12 +64,13 @@ export const manualInstallmentApi = injectEndpoint("installmentApi", (builder) =
         query: ({ id, memberId, ...body }) => ({
             url: `/api/installments/manual/${id}`,
             method: "POST",
-            body: {
-                status: "paid",
-                payment_status: "paid",
-                paid_at: new Date().toISOString(),
-                ...body,
-            }
+        body: {
+            status: "paid",
+            isPaid: true,
+            payment_status: "paid",
+            paid_at: new Date().toISOString(),
+            ...body,
+        }
         }),
         invalidatesTags: (result, error, arg) => [
             { type: "INSTALLMENT", id: arg.id },

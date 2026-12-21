@@ -6,7 +6,7 @@ export type InstallmentRecord = {
   period: string;
   dueDate: string;
   amount: number;
-  status:string;
+  status:"regular" | "due" | "advance";
   isPaid:boolean;
   paymentTransactionId?: string;
   paidAt?: string;
@@ -57,7 +57,7 @@ export function normalizeDate(date: string | Date): Date {
 }
 
 export function getInstallmentStatus(installment: InstallmentRecord, currentDate: string | Date = new Date()): InstallmentStatus {
-  if (installment.status === "PAID") {
+  if (installment.isPaid) {
     return "PAID";
   }
 
@@ -142,7 +142,7 @@ export function calculatePerInstallmentFine(
   const normalizedPolicy = normalizePolicy(resolvedPolicy);
 
   if (!normalizedPolicy.enabled) return 0;
-  if (installment.status === "PAID") return 0;
+  if (installment.isPaid) return 0;
 
   const dueDate = normalizeDate(installment.dueDate);
   const today = normalizeDate(currentDate);
@@ -184,26 +184,26 @@ export function calculateFinancialSummary(
   const normalizedPolicy = normalizePolicy(resolvedPolicy);
 
   const monthlyInstallment = installments[0]?.amount ?? 0;
-  const paidInstallments = installments.filter((installment) => installment.status === "PAID").length;
+  const paidInstallments = installments.filter((installment) => installment.isPaid).length;
   const dueInstallments = installments.filter((installment) => {
-    if (installment.status === "PAID") return false;
+    if (installment.isPaid) return false;
     const status = getInstallmentStatus(installment, currentDate);
     return status === "DUE" || status === "OVERDUE";
   }).length;
   const upcomingInstallments = installments.filter((installment) => {
-    if (installment.status === "PAID") return false;
+    if (installment.isPaid) return false;
     const status = getInstallmentStatus(installment, currentDate);
     return status === "UPCOMING" || status === "DUE_SOON";
   }).length;
   const totalPaidAmount = installments
-    .filter((installment) => installment.status === "PAID")
+    .filter((installment) => installment.isPaid)
     .reduce((total, installment) => total + installment.amount, 0);
   const totalDueAmount = installments
-    .filter((installment) => installment.status !== "PAID")
+    .filter((installment) => !installment.isPaid)
     .reduce((total, installment) => total + installment.amount, 0);
   const upcomingAmount = installments
     .filter((installment) => {
-      if (installment.status === "PAID") return false;
+      if (installment.isPaid) return false;
       const status = getInstallmentStatus(installment, currentDate);
       return status === "UPCOMING" || status === "DUE_SOON";
     })
@@ -234,13 +234,13 @@ export function applyInstallmentPayment(
   const selectedIds = new Set(installmentIds);
 
   return installments.map((installment) => {
-    if (!selectedIds.has(installment.id) || installment.status === "PAID") {
+    if (!selectedIds.has(installment.id) || installment.isPaid) {
       return installment;
     }
 
     return {
       ...installment,
-      status: "PAID",
+      isPaid: true,
       paidAt: typeof paidAt === "string" ? paidAt : paidAt.toISOString(),
       paymentTransactionId,
       updatedAt: typeof paidAt === "string" ? paidAt : paidAt.toISOString(),
@@ -253,15 +253,15 @@ export function mapInstallmentToRecord(doc: Record<string, unknown>, defaultDueD
   const year = Number(doc?.year ?? 0);
   const day = Number(doc?.day ?? defaultDueDay ?? 10);
   const dueDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const isPaid = Boolean(doc?.transaction_id) || doc?.payment_status === "paid" || String(doc?.status ?? "").toLowerCase() === "paid";
+  const isPaid = Boolean(doc?.isPaid);
   return {
     id: String(doc?._id ?? doc?.id ?? `${year}-${month}`),
     memberId: String(doc?.member ?? doc?.memberId ?? doc?.member_id ?? ""),
     period: `${year}-${String(month).padStart(2, "0")}`,
     dueDate,
     amount: Number(doc?.amount ?? 0),
-    status: isPaid ? "PAID" : "UNPAID",
-    isPaid:doc?.isPaid,
+    status: String(doc?.status ?? "regular") as "regular" | "due" | "advance",
+    isPaid: Boolean(doc?.isPaid),
     paymentTransactionId: doc?.transaction_id as string | undefined,
     paidAt: (doc?.paid_at ?? doc?.paidAt ?? (isPaid ? doc?.updated_at ?? doc?.date : undefined)) as string | undefined,
     createdAt: (doc?.created_at ?? doc?.createdAt ?? new Date().toISOString()) as string,

@@ -19,11 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 type MemberDisplay = MemberDoc & { id: string };
 
 function isInstallmentPaid(item: Installment): boolean {
-  return (
-    item.payment_status === "paid" ||
-    String(item.status || "").toLowerCase() === "paid" ||
-    Boolean(item.transaction_id)
-  );
+  return Boolean(item.isPaid);
 }
 
 function normalizeMemberId(value: unknown): string | undefined {

@@ -39,7 +39,7 @@ export function InstallmentHistoryCard({
 }: InstallmentHistoryCardProps) {
   const filteredRecords = (records ?? []).filter((record) => {
     if (filter === "ALL") return true;
-    const status = record.status === "PAID" ? "PAID" : getInstallmentStatus(record, currentDate);
+    const status = record.isPaid ? "PAID" : getInstallmentStatus(record, currentDate);
     const normalized = status === "DUE_SOON" ? "DUE" : status;
     return normalized === filter;
   });
@@ -77,7 +77,7 @@ export function InstallmentHistoryCard({
               {filteredRecords.map((record) => {
                 const [yearStr, monthStr] = record.period.split("-");
                 const monthIndex = Number(monthStr) - 1;
-                const displayStatus = record.status === "PAID" ? "PAID" : getInstallmentStatus(record, currentDate);
+                const displayStatus = record.isPaid ? "PAID" : getInstallmentStatus(record, currentDate);
                 const normalizedStatus = displayStatus === "DUE_SOON" ? "DUE" : displayStatus;
                 return (
                   <tr key={record.id} className="border-b last:border-0">

@@ -14,12 +14,8 @@ type AdvanceInstallmentsCardProps = {
   currency: (amount: number) => string;
 };
 
-function isInstallmentPaid(item: { payment_status?: string; status?: string; transaction_id?: string }): boolean {
-  return (
-    item.payment_status === "paid" ||
-    String(item.status || "").toLowerCase() === "paid" ||
-    Boolean(item.transaction_id)
-  );
+function isInstallmentPaid(item: { isPaid?: boolean }): boolean {
+  return Boolean(item.isPaid);
 }
 
 function getErrorMessage(error: unknown): string {

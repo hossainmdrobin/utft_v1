@@ -15,6 +15,7 @@ export interface Installment {
 	day?: number;
 	status?: string;
 	payment_status?: string;
+	isPaid?: boolean;
 	date?: string;
 	created_at?: string;
 	updated_at?: string;

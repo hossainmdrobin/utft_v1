@@ -76,6 +76,7 @@ export async function POST(request: NextRequest) {
 
             const update = {
               $set: {
+                isPaid: true,
                 transaction_id,
                 payment_status: "paid",
                 paid_at: new Date().toISOString(),
@@ -101,6 +102,7 @@ export async function POST(request: NextRequest) {
       } else {
         savedInstallments = await Installment.create(
           periods.map(({ month: installmentMonth, year: installmentYear, day: installmentDay }) => ({
+            isPaid: true,
             transaction_id,
             payment_status: "paid",
             paid_at: new Date().toISOString(),

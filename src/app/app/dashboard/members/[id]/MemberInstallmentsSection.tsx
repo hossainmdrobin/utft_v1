@@ -64,11 +64,7 @@ function formatPaidDate(paidAt?: string, updatedAt?: string, dateStr?: string): 
 }
 
 function isInstallmentPaid(item: Installment): boolean {
-  return (
-    item.payment_status === "paid" ||
-    String(item.status || "").toLowerCase() === "paid" ||
-    Boolean(item.transaction_id)
-  );
+  return Boolean(item.isPaid);
 }
 
 export function MemberInstallmentsSection({ memberId, member }: MemberInstallmentsSectionProps) {
@@ -183,6 +179,7 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
         year: tempYear,
         day: defaultDueDay,
         status: isCurrentMonth ? "regular" : "advance",
+        isPaid: true,
         payment_status: "paid",
         amount: monthlyAmount,
         paid_at: new Date().toISOString(),
@@ -202,6 +199,7 @@ export function MemberInstallmentsSection({ memberId, member }: MemberInstallmen
         id: item._id,
         memberId,
         status: "paid",
+        isPaid: true,
         payment_status: "paid",
         paid_at: new Date().toISOString(),
         method: "manual",

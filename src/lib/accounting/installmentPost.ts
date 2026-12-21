@@ -27,6 +27,7 @@ export interface PostInstallmentPaymentInput {
   day?: number;
   status?: string;
   payment_status?: string;
+  isPaid?: boolean;
   method?: string;
   paid_at?: string;
   transaction_id?: string;
@@ -194,16 +195,17 @@ async function executeInstallmentWork(
     if (!current) {
       throw new Error("Installment not found");
     }
-    if (current.payment_status === "paid") {
+    if (current.isPaid) {
       throw new Error("Installment is already paid");
     }
 
     installmentDoc = await InstallmentModel.findByIdAndUpdate(
       input.installmentId,
       {
+        isPaid: true,
         payment_status: "paid",
         paid_at: input.paid_at || new Date().toISOString(),
-        status: input.status || "paid",
+        status: input.status || "regular",
         updated_by: input.user?._id || input.user?.id,
       },
       { session: session || undefined, new: true },
@@ -230,6 +232,7 @@ async function executeInstallmentWork(
         member: input.member,
         amount,
         date: input.date || new Date(),
+        isPaid: true,
         payment_status: "paid",
         paid_at: paidAt,
         status: input.status || "regular",

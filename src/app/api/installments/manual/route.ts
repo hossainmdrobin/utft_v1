@@ -67,11 +67,13 @@ export async function POST(req: NextRequest) {
                     transaction_id: item.transaction_id,
                     currency: item.currency,
                     account: item.account,
+                    isPaid: true,
                 });
                 results.push({
                     ...doc,
                     _id: posted.installment?._id,
                     payment_status: "paid",
+                    isPaid: true,
                     journalEntry: posted.journalEntry,
                     isDuplicate: posted.isDuplicate,
                 });
