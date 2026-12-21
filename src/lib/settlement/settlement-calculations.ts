@@ -69,14 +69,15 @@ export function formatDateBD(value: string | Date | null | undefined): string {
 
 export function computeSettlement(input: SettlementInput): SettlementResult {
   const { member, installments: allInstallments, statementDate: rawStatementDate, finePolicy } = input;
-
+console.log('all installment',allInstallments)
   const statementDate = rawStatementDate ?? new Date().toISOString();
   const statementDateOnly = toDateOnly(statementDate);
 
-  const activeInstallments = allInstallments.filter((inst) => {
-    const dueOnly = inst.dueDate.slice(0, 10);
-    return dueOnly <= statementDateOnly;
-  });
+  // const activeInstallments = allInstallments.filter((inst) => {
+  //   const dueOnly = inst.dueDate.slice(0, 10);
+  //   return dueOnly <= statementDateOnly;
+  // });
+  const activeInstallments = allInstallments
 
   const paidInstallments = activeInstallments.filter((inst) => inst.isPaid);
   const unpaidInstallments = activeInstallments.filter((inst) => !inst.isPaid);

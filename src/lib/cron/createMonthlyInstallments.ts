@@ -20,14 +20,19 @@ export async function createMonthlyInstallments(): Promise<MonthlyInstallmentRes
       return { ran: false, reason: "not_due_day", today };
     }
 
-    const members = await Member.find({}).select("_id").lean();
+    const members = await Member.find({}).select("_id share_quantity").lean();
     const paidMemberIds = await Installment.distinct("member", {
       month: today.month,
       year: today.year,
     });
     const paidMemberIdSet = new Set(paidMemberIds.map(String));
-    const unpaidMembers = members.filter((member) => !paidMemberIdSet.has(String(member._id)));
-
+    const unpaidMembers = members
+      .filter((member) => !paidMemberIdSet.has(String(member._id)))
+      .map(({ _id, share_quantity }) => ({
+        _id,
+        share_quantity,
+      }));
+      
     if (unpaidMembers.length === 0) {
       return { ran: true, created: 0, month: today.month, year: today.year };
     }
@@ -43,7 +48,8 @@ export async function createMonthlyInstallments(): Promise<MonthlyInstallmentRes
               year: today.year,
               day: setting.default_due_day,
               status: "due",
-              amount: setting.default_contribution_amount,
+              isPaid: false,
+              amount: setting.default_contribution_amount * member.share_quantity,
               currency: setting.currency_code,
               description: `Monthly installment for ${today.month}/${today.year}`,
               method: "scheduled",
@@ -58,6 +64,7 @@ export async function createMonthlyInstallments(): Promise<MonthlyInstallmentRes
     await MonthlyInstallmentCornSchema.create({ success: true, ...today })
 
     return { ran: true, created: result.upsertedCount, month: today.month, year: today.year };
+
   } catch (e) {
     await MonthlyInstallmentCornSchema.create({ success: false, ...today })
     return { ran: false, reason: "not_due_day", today };
