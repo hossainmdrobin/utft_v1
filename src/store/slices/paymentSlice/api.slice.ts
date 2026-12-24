@@ -62,6 +62,26 @@ export interface GetGatewayTransactionsResponse {
 	limit: number;
 }
 
+export interface FineTransaction {
+	_id: string;
+	member_id: string;
+	fine_rule_id?: string;
+	fine_amount: number;
+	paid_amount: number;
+	status: string;
+	reason?: string;
+	payment_date?: string;
+	applied_date: string;
+	payment_reference?: string;
+	created_at?: string;
+	updated_at?: string;
+}
+
+export interface GetFineTransactionsResponse {
+	data: FineTransaction[];
+	count: number;
+}
+
 export interface CreatePaymentRequest {
 	amount: number;
 	description: string;
@@ -117,8 +137,17 @@ export const paymentApi = injectEndpoint("paymentApi", (builder) => ({
 			return `/app/dashboard/payments/api${qs ? `?${qs}` : ""}`;
 		},
 	}),
-	getGatewayTransactions: builder.query<GetGatewayTransactionsResponse, { member: string }>({
+		getGatewayTransactions: builder.query<GetGatewayTransactionsResponse, { member: string }>({
 		query: ({ member }) => `/api/aamarpay/transactions?member=${encodeURIComponent(member)}`,
+	}),
+		getFineTransactions: builder.query<GetFineTransactionsResponse, { member: string } | void>({
+		query: (params) => {
+			const searchParams = new URLSearchParams();
+			if (params?.member) searchParams.set("member", params.member);
+			const qs = searchParams.toString();
+			return `/app/dashboard/payments/api/fines${qs ? `?${qs}` : ""}`;
+		},
+		providesTags: ["FINE_TRANSACTION"],
 	}),
 }));
 
@@ -127,4 +156,5 @@ export const {
 	useGetInstallmentsQuery,
 	useGetInstallmentQuery,
 	useGetGatewayTransactionsQuery,
+	useGetFineTransactionsQuery,
 } = paymentApi;

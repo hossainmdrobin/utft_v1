@@ -23,6 +23,7 @@ import { getCurrentDhakaDate, monthArray } from "@/lib/date/dhaka";
 import { AdvanceInstallmentsCard } from "./advance-installments-card";
 import { DueInstallmentsCard } from "./due-installments-card";
 import { InstallmentHistoryCard } from "./installment-history-card";
+import { FineHistoryCard } from "./fine-history-card";
 import { useGetSettingsQuery } from "@/store/slices/settingSlice/api.setting";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/mongodb/client";
@@ -61,6 +62,7 @@ export default function PaymentsPage() {
     }, [paymentData]);
 
     const [filter, setFilter] = useState<FilterStatus>("ALL");
+    const [fineFilter, setFineFilter] = useState<"ALL" | "PAID" | "PENDING">("ALL");
     const [activeFineRule, setActiveFineRule] = useState<Record<string, unknown> | null>(null);
 
     useEffect(() => {
@@ -307,6 +309,13 @@ export default function PaymentsPage() {
                 currency={currency}
                 monthArray={monthArray}
                 getStatusBadgeVariant={getStatusBadgeVariant}
+                currentDate={currentDate}
+            />
+
+            <FineHistoryCard
+                filter={fineFilter}
+                onFilterChange={setFineFilter}
+                currency={currency}
                 currentDate={currentDate}
             />
 
