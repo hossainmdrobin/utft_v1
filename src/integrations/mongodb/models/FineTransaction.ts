@@ -14,6 +14,7 @@ const fineTransactionSchema = new Schema({
   waived_by: { type: String },
   payment_date: { type: String },
   applied_date: { type: String, required: true },
+  payment_reference: { type: String },
 }, { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } });
 
 export const FineTransaction = models.FineTransaction || model("FineTransaction", fineTransactionSchema);

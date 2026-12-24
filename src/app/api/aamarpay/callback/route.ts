@@ -3,9 +3,13 @@ import type { InstallmentDoc } from "@/models/Installment";
 import { GatewayTransaction } from "@/models/GatewayTransaction";
 import { Member } from "@/models/member";
 import { AuditLog } from "@/integrations/mongodb/models/AuditLog";
+import { FineTransaction } from "@/integrations/mongodb/models/FineTransaction";
+import { FineRule } from "@/integrations/mongodb/models/FineRule";
+import { Setting } from "@/integrations/mongodb/models/Setting";
 import { connectDB } from "@/integrations/mongodb/connection";
 import { postPayment } from "@/lib/accounting/autoPost";
 import { getCurrentDhakaDate } from "@/lib/date/dhaka";
+import { calculatePerInstallmentFine, type FinePolicy } from "@/app/app/dashboard/payments/installment-logic";
 import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 
@@ -49,6 +53,32 @@ export async function POST(request: NextRequest) {
         ? installmentStatus
         : (installments.length === 0 ? "regular" : "advance");
       const installmentAmount = Number(amount) / Math.max(periods.length, 1);
+      const currentDate = new Date().toISOString();
+
+      const fineRuleDoc = await FineRule.findOne({ is_active: true }).lean();
+      let finePolicy: FinePolicy = {};
+      let fineRuleId: string | undefined;
+      if (fineRuleDoc) {
+        fineRuleId = String(fineRuleDoc._id);
+        finePolicy = {
+          fine_enabled: true,
+          fine_type: fineRuleDoc.fine_type,
+          fine_value: fineRuleDoc.fine_value,
+          grace_period_days: fineRuleDoc.grace_period_days,
+          max_fine_amount: fineRuleDoc.max_fine_amount ?? null,
+          is_cumulative: fineRuleDoc.is_cumulative,
+          cumulative_frequency: fineRuleDoc.cumulative_frequency,
+        };
+      } else {
+        const settingDoc = await Setting.findOne({}).lean();
+        if (settingDoc) {
+          finePolicy = {
+            fine_enabled: settingDoc.fine_enabled,
+            fine_type: settingDoc.fine_type,
+            fine_value: settingDoc.fine_value,
+          };
+        }
+      }
 
       const memberDoc = member
         ? await Member.findOne(
@@ -61,18 +91,39 @@ export async function POST(request: NextRequest) {
       const changedBy = memberObjectId ? String(memberObjectId) : undefined;
       const changedByName = memberDoc?.full_name || memberDoc?.user_id || member || "system";
 
-      let savedInstallments: InstallmentDoc[] = [];
+      type SavedInstallment = { installment: InstallmentDoc; baseAmount: number };
+      let savedInstallments: SavedInstallment[] = [];
+      const fineTxs: Array<{ _id: Types.ObjectId; fine_amount: number; payment_date?: string; reason?: string }> = [];
+
       if (memberObjectId) {
         savedInstallments = (await Promise.all(
           periods.map(async ({ month: installmentMonth, year: installmentYear, day: installmentDay }) => {
             const query = {
-              ...(memberDoc
-                ? { member: memberDoc._id }
-                : { member: memberObjectId }),
+              member: memberDoc._id,
               month: installmentMonth,
               year: installmentYear,
               ...(installmentDay !== undefined ? { day: installmentDay } : {}),
             };
+
+            const existing = await Installment.findOne(query).lean();
+            const baseAmount = existing?.amount ?? installmentAmount;
+
+            const dueDate = `${installmentYear}-${String(installmentMonth).padStart(2, "0")}-${String(installmentDay ?? 10).padStart(2, "0")}`;
+            const fine = calculatePerInstallmentFine(
+              {
+                id: `${installmentYear}-${installmentMonth}-${installmentDay ?? "default"}`,
+                memberId: String(memberObjectId),
+                period: `${installmentYear}-${String(installmentMonth).padStart(2, "0")}`,
+                dueDate,
+                amount: baseAmount,
+                status: normalizedStatus,
+                isPaid: false,
+                createdAt: currentDate,
+                updatedAt: currentDate,
+              },
+              currentDate,
+              finePolicy,
+            );
 
             const update = {
               $set: {
@@ -80,7 +131,7 @@ export async function POST(request: NextRequest) {
                 transaction_id,
                 payment_status: "paid",
                 paid_at: new Date().toISOString(),
-                amount: installmentAmount,
+                amount: baseAmount,
                 member: memberObjectId,
                 month: installmentMonth,
                 year: installmentYear,
@@ -92,13 +143,30 @@ export async function POST(request: NextRequest) {
               },
             };
 
-            return Installment.findOneAndUpdate(query, update, {
+            const saved = await Installment.findOneAndUpdate(query, update, {
               upsert: true,
               new: true,
               setDefaultsOnInsert: true,
             });
+
+            if (fine > 0) {
+              const fineTx = await FineTransaction.create({
+                member_id: String(memberObjectId),
+                fine_rule_id: fineRuleId,
+                fine_amount: fine,
+                paid_amount: fine,
+                status: "paid",
+                reason: `Fine for installment ${installmentMonth}/${installmentYear}`,
+                applied_date: currentDate,
+                payment_date: currentDate,
+                payment_reference: transaction_id || undefined,
+              });
+              fineTxs.push(fineTx);
+            }
+
+            return { installment: saved as InstallmentDoc, baseAmount };
           }),
-        )) as InstallmentDoc[];
+        )) as SavedInstallment[];
       } else {
         savedInstallments = await Installment.create(
           periods.map(({ month: installmentMonth, year: installmentYear, day: installmentDay }) => ({
@@ -121,7 +189,7 @@ export async function POST(request: NextRequest) {
 
       try {
         await Promise.all(
-          savedInstallments.map((installment) =>
+          savedInstallments.map(({ installment }) =>
             AuditLog.create({
               table_name: "Installment",
               record_id: String(installment._id),
@@ -163,20 +231,32 @@ export async function POST(request: NextRequest) {
       };
 
       try {
-        await Promise.all(
-          savedInstallments.map(async (installment) => {
-            await postPayment({
+        await Promise.all([
+          ...savedInstallments.map(({ installment, baseAmount }) =>
+            postPayment({
               sourceType: "installment",
               sourceId: String(installment._id),
               paymentReference: transaction_id || undefined,
               memberId: String(memberObjectId || member),
               paymentDate: installment.date || new Date().toISOString(),
-              amount: installmentAmount,
+              amount: baseAmount,
               description: installment.description || `Installment payment for ${installment.month}/${installment.year}`,
               user: postingUser,
-            });
-          }),
-        );
+            }),
+          ),
+          ...fineTxs.map((fineTx) =>
+            postPayment({
+              sourceType: "fine",
+              sourceId: String(fineTx._id),
+              paymentReference: transaction_id || undefined,
+              memberId: String(memberObjectId || member),
+              paymentDate: fineTx.payment_date || currentDate,
+              amount: fineTx.fine_amount,
+              description: fineTx.reason || "Fine payment",
+              user: postingUser,
+            }),
+          ),
+        ]);
       } catch (e) {
         console.error("Auto-post journal entry error (non-blocking):", e);
         try {
