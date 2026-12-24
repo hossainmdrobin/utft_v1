@@ -1,9 +1,10 @@
-import { Schema, model, models, Document } from "mongoose";
+
+import mongoose, { Schema, Document } from "mongoose";
 
 interface IMember extends Document {
-  stage:string,
-  joinDate?: string
-  profile_photo?:string,
+  stage: string;
+  joinDate?: Date;
+  profile_photo?: string;
   user_id: string;
   password: string;
   role: string;
@@ -39,18 +40,30 @@ interface IMember extends Document {
   admissionFee?: number;
   finePaid?: number;
   otherChargesOutstanding?: number;
-  created_at?: string;
-  updated_at?: string;
+  created_at?: Date;
+  updated_at?: Date;
 }
 
 const memberSchema = new Schema(
   {
-    stage: { type: String, default: "initiated", enum: ['initiated','pending','active','rejected','deceased','inactive','retired','closed'], set: (v: string) => (v === "approved" ? "active" : v) },
-    joinDate:{type:Date},
+    stage: {
+      type: String,
+      default: "initiated",
+      enum: [
+        "initiated", "pending", "active", "rejected",
+        "deceased", "inactive", "retired", "closed"
+      ],
+      set: (v: string) => (v === "approved" ? "active" : v),
+    },
+    joinDate: { type: Date },
     profile_photo: { type: String, default: "" },
     user_id: { type: String, required: true },
     password: { type: String, required: true },
-    role: { type: String, default: "member", enum: ["admin", "president", "director", "accountant", "auditor", "member"] },
+    role: {
+      type: String,
+      default: "member",
+      enum: ["admin", "president", "director", "accountant", "auditor", "member"],
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: "Member" },
     form_no: { type: String },
     full_name: { type: String },
@@ -68,7 +81,7 @@ const memberSchema = new Schema(
     nid: { type: String },
     mobile: { type: String },
     email: { type: String },
-    member_type: { type: String,default:"founding" },
+    member_type: { type: String, default: "founding" },
     serial: { type: Number },
     share_quantity: { type: Number, default: 0 },
     nominee_name: { type: String },
@@ -84,8 +97,16 @@ const memberSchema = new Schema(
     finePaid: { type: Number },
     otherChargesOutstanding: { type: Number },
   },
-  { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } }
+  {
+    timestamps: {
+      createdAt: "created_at",
+      updatedAt: "updated_at",
+    },
+  }
 );
 
-export const Member = models.Member || model("Member", memberSchema);
+export const Member =
+  mongoose.models.Member ||
+  mongoose.model("Member", memberSchema);
+
 export type MemberDoc = IMember;
