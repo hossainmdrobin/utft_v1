@@ -41,7 +41,7 @@ export function DueInstallmentsCard({ currency, defaultDueDay = 10, finePolicy, 
     isLoading,
     isError,
     error,
-  } = useGetInstallmentQuery({ member: String(memberId), status: "due" }, { skip: !memberId });
+  } = useGetInstallmentQuery({ member: String(memberId) }, { skip: !memberId });
 
   const [createAamarPayPayment, { data: paymentData, isLoading: isPaying, error: paymentError }] =
     useCreateAamarPayPaymentMutation();
